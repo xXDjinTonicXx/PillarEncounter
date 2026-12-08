@@ -2,7 +2,7 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
-#include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 
 AFlashlightActor::AFlashlightActor()
 {
@@ -52,7 +52,8 @@ void AFlashlightActor::ToggleLight()
         return;
     }
 
-    SpotLight->SetVisibility(!SpotLight->IsVisible());
+    bIsLightOn = !bIsLightOn;
+    SpotLight->SetVisibility(bIsLightOn, true);
 }
 
 
@@ -62,7 +63,7 @@ void AFlashlightActor::ToggleLight()
 
 bool AFlashlightActor::IsLightOn() const
 {
-    return SpotLight && SpotLight->IsVisible();
+    return bIsLightOn;
 }
 
 
@@ -70,46 +71,47 @@ bool AFlashlightActor::IsLightOn() const
 // TASCHENLAMPE AUFHEBEN
 // ==========================================
 
-void AFlashlightActor::PickUp(USceneComponent* HoldPoint)
+void AFlashlightActor::PickUp(USkeletalMeshComponent* CharacterMesh01)
 {
-    // Sicherheitsprüfungen
-    if (!HoldPoint || bIsHeld || !BodyMesh)
+    if (bIsHeld)
     {
         return;
     }
 
-    // Bisherigen Physik- und Kollisionszustand merken
-    const bool bWasSimulatingPhysics =
-        BodyMesh->IsSimulatingPhysics();
+    if (!CharacterMesh01 || !BodyMesh)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("Flashlight pickup failed: Character Mesh 01 or Body Mesh is invalid."));
+        return;
+    }
 
-    const ECollisionEnabled::Type PreviousCollision =
-        BodyMesh->GetCollisionEnabled();
+    const FName SocketName(TEXT("HandGrip_R"));
+    if (!CharacterMesh01->DoesSocketExist(SocketName))
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("Flashlight Socket '%s' nicht gefunden!"), *SocketName.ToString());
+        return;
+    }
 
-    // Physik deaktivieren
+    bWasSimulatingPhysics = BodyMesh->IsSimulatingPhysics();
+    PreviousCollision = BodyMesh->GetCollisionEnabled();
+
     BodyMesh->SetSimulatePhysics(false);
+    BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-    // Kollision deaktivieren, damit die Taschenlampe
-    // nicht mit dem Spieler kollidiert
-    BodyMesh->SetCollisionEnabled(
-        ECollisionEnabled::NoCollision
-    );
-
-    // Taschenlampe am Haltepunkt befestigen
     const bool bAttached = AttachToComponent(
-        HoldPoint,
-        FAttachmentTransformRules::SnapToTargetNotIncludingScale
+        CharacterMesh01,
+        FAttachmentTransformRules::SnapToTargetNotIncludingScale,
+        SocketName
     );
 
     if (!bAttached)
     {
-        // Falls das Befestigen fehlschlägt:
-        // vorherigen Zustand wiederherstellen
         BodyMesh->SetCollisionEnabled(PreviousCollision);
         BodyMesh->SetSimulatePhysics(bWasSimulatingPhysics);
         return;
     }
 
-    // Taschenlampe wird jetzt gehalten
     bIsHeld = true;
 }
 
@@ -130,13 +132,9 @@ void AFlashlightActor::Drop()
         FDetachmentTransformRules::KeepWorldTransform
     );
 
-    // Kollision wieder aktivieren
-    BodyMesh->SetCollisionEnabled(
-        ECollisionEnabled::QueryAndPhysics
-    );
-
-    // Schwerkraft / Physik aktivieren
-    BodyMesh->SetSimulatePhysics(true);
+    // Vorherige Kollisions- und Physikeinstellungen wiederherstellen
+    BodyMesh->SetCollisionEnabled(PreviousCollision);
+    BodyMesh->SetSimulatePhysics(bWasSimulatingPhysics);
 
     // Taschenlampe wird nicht mehr gehalten
     bIsHeld = false;

@@ -2,11 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/EngineTypes.h"
 #include "FlashlightActor.generated.h"
 
 class UStaticMeshComponent;
 class USpotLightComponent;
-class USceneComponent;
+class USkeletalMeshComponent;
 
 UCLASS()
 class PILLARENCOUNTER_API AFlashlightActor : public AActor
@@ -14,41 +15,46 @@ class PILLARENCOUNTER_API AFlashlightActor : public AActor
     GENERATED_BODY()
 
 public:
+
     AFlashlightActor();
 
-    // Taschenlampe ein- und ausschalten
+    // Licht ein- und ausschalten
     UFUNCTION(BlueprintCallable, Category = "Flashlight")
     void ToggleLight();
 
-    // Prüfen, ob das Licht eingeschaltet ist
+    // Lichtstatus abfragen
     UFUNCTION(BlueprintPure, Category = "Flashlight")
     bool IsLightOn() const;
 
-    // Taschenlampe aufheben
-    // HoldPoint kann eine Desktop-Kamera oder VR-Hand sein
-    UFUNCTION(BlueprintCallable, Category = "Flashlight")
-    void PickUp(USceneComponent* HoldPoint);
+    // Taschenlampe an Character Mesh 01 am Socket HandGrip_R anhängen
+    UFUNCTION(BlueprintCallable, Category = "Flashlight", meta = (DisplayName = "Pick Up (Character Mesh 01 / HandGrip_R)"))
+    void PickUp(UPARAM(DisplayName = "Character Mesh 01") USkeletalMeshComponent* CharacterMesh01);
 
-    // Taschenlampe fallen lassen
+    // Taschenlampe ablegen
     UFUNCTION(BlueprintCallable, Category = "Flashlight")
     void Drop();
 
-    // Prüfen, ob die Taschenlampe gehalten wird
+    // Prüfen, ob Taschenlampe gehalten wird
     UFUNCTION(BlueprintPure, Category = "Flashlight")
     bool IsHeld() const;
 
 protected:
 
-    // 3D-Modell der Taschenlampe
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
     TObjectPtr<UStaticMeshComponent> BodyMesh;
 
-    // Lichtquelle der Taschenlampe
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
     TObjectPtr<USpotLightComponent> SpotLight;
 
 private:
 
-    // Speichert, ob die Taschenlampe gerade gehalten wird
     bool bIsHeld = false;
+    bool bIsLightOn = false;
+
+    // Vorherigen Physikzustand speichern
+    bool bWasSimulatingPhysics = false;
+
+    // Vorherigen Kollisionszustand speichern
+    ECollisionEnabled::Type PreviousCollision =
+        ECollisionEnabled::QueryAndPhysics;
 };
