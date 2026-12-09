@@ -40,6 +40,17 @@ AFlashlightActor::AFlashlightActor()
     SpotLight->SetVisibility(false);
 }
 
+void AFlashlightActor::BeginPlay()
+{
+    Super::BeginPlay();
+
+    if (!bIsHeld && BodyMesh)
+    {
+        BodyMesh->SetEnableGravity(true);
+        BodyMesh->SetSimulatePhysics(true);
+    }
+}
+
 
 // ==========================================
 // LICHT EIN- UND AUSSCHALTEN
@@ -111,6 +122,9 @@ void AFlashlightActor::PickUp(USkeletalMeshComponent* CharacterMesh01)
         BodyMesh->SetSimulatePhysics(bWasSimulatingPhysics);
         return;
     }
+
+    SetActorRelativeLocation(GripRelativeLocation);
+    SetActorRelativeRotation(GripRelativeRotation);
 
     bIsHeld = true;
 }

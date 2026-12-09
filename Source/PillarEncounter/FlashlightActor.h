@@ -18,6 +18,12 @@ public:
 
     AFlashlightActor();
 
+protected:
+
+    virtual void BeginPlay() override;
+
+public:
+
     // Licht ein- und ausschalten
     UFUNCTION(BlueprintCallable, Category = "Flashlight")
     void ToggleLight();
@@ -45,6 +51,12 @@ protected:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
     TObjectPtr<USpotLightComponent> SpotLight;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight", meta = (DisplayName = "Grip Position Offset"))
+    FVector GripRelativeLocation = FVector::ZeroVector;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight", meta = (DisplayName = "Grip Rotation Offset"))
+    FRotator GripRelativeRotation = FRotator::ZeroRotator;
 
 private:
 
