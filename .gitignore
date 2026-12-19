@@ -1,5 +1,6 @@
 Binaries
 DerivedDataCache
+__pycache__/
 Intermediate
 Saved
 .vscode

@@ -1,0 +1,338 @@
+#include "WardInteraction.h"
+#include "AsylumGhost.h"
+#include "ClinicLoop.h"
+#include "Components/TextRenderComponent.h"
+#include "EngineUtils.h"
+
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Net/UnrealNetwork.h"
+#include "Sound/SoundWave.h"
+
+AWardProp::AWardProp()
+{
+    bReplicates = true;
+    bAlwaysRelevant = true;
+    PrimaryActorTick.bCanEverTick = true;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Anchor")));
+    Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Model"));
+    Body->SetupAttachment(GetRootComponent());
+    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    HitBox = CreateDefaultSubobject<UBoxComponent>(TEXT("Interaction"));
+    HitBox->SetupAttachment(Body);
+    HitBox->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+    HitBox->SetGenerateOverlapEvents(false);
+    Fixture = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Fixture"));
+    Fixture->SetupAttachment(GetRootComponent());
+    Fixture->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("RoomLight"));
+    Light->SetupAttachment(Fixture);
+    Light->SetRelativeLocation(FVector(0,0,-28));
+    Light->SetVisibility(false);
+    Light->SetIntensityUnits(ELightUnits::Candelas);
+    Light->SetIntensity(18.f);
+    Light->SetAttenuationRadius(425);
+    Light->SetLightColor(FLinearColor(.81f,1.f,.9f));
+    Light->SetCastShadows(true);
+    Slit = CreateDefaultSubobject<UCameraComponent>(TEXT("LockerView"));
+    Slit->SetupAttachment(GetRootComponent());
+    Slit->SetRelativeLocation(FVector(43,0,158));
+    Slit->SetFieldOfView(84);
+}
+
+void AWardProp::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME_CONDITION(AWardProp, Type, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AWardProp, LampLocation, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AWardProp, LeafWidth, COND_InitialOnly);
+    DOREPLIFETIME(AWardProp, Swing);
+    DOREPLIFETIME(AWardProp, bActive);
+    DOREPLIFETIME_CONDITION(AWardProp, Record, COND_InitialOnly);
+    DOREPLIFETIME(AWardProp, bPower);
+}
+
+void AWardProp::Configure(EWardProp InType, const FVector& Lamp, float Width, bool bOn)
+{
+    Type = InType;
+    LampLocation = Lamp;
+    LeafWidth = Width;
+    bActive = bOn;
+    bInitial = bOn;
+}
+
+void AWardProp::BeginPlay()
+{
+    Super::BeginPlay();
+    if (Type==EWardProp::Evidence || Type==EWardProp::Generator || Type==EWardProp::Exit)
+    {
+        BuildStoryProp();
+        SetActorTickEnabled(false);
+        return;
+    }
+    const TCHAR* Model = TEXT("/Game/Horror/SM_WardDoor.SM_WardDoor");
+    if (Type == EWardProp::Door)
+    {
+        Body->SetRelativeScale3D(FVector(1,LeafWidth / 100.f,1.025));
+        HitBox->SetRelativeLocation(FVector(0,50,105));
+        HitBox->SetBoxExtent(FVector(3,50,105));
+    }
+    else if (Type == EWardProp::Switch)
+    {
+        Model = TEXT("/Game/Horror/SM_Switch.SM_Switch");
+        HitBox->SetRelativeLocation(FVector(3,0,0));
+        HitBox->SetBoxExtent(FVector(3,10,13));
+        HitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+        HitBox->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+        HitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Fixture->SetWorldLocation(LampLocation);
+        Fixture->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Horror/SM_Fixture.SM_Fixture")));
+    }
+    else
+    {
+        Model = TEXT("/Game/Horror/SM_Locker.SM_Locker");
+        HitBox->SetRelativeLocation(FVector(0,0,105));
+        HitBox->SetBoxExtent(FVector(38,47,105));
+    }
+    Body->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Model));
+    UpdateState();
+    SetActorTickEnabled(Type == EWardProp::Door || (Type == EWardProp::Locker && HasAuthority()));
+}
+
+void AWardProp::UpdateState()
+{
+    if (Type != EWardProp::Switch || !Body->GetStaticMesh()) return;
+    Light->SetVisibility(bPower && bActive);
+    for (UStaticMeshComponent* Part : { Body.Get(), Fixture.Get() })
+    {
+        const int32 Slot = Part->GetMaterialIndex(TEXT("M_Indicator"));
+        if (Slot == INDEX_NONE) continue;
+        UMaterialInstanceDynamic* Mat = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(Slot));
+        if (!Mat) Mat = Part->CreateDynamicMaterialInstance(Slot);
+        if (Mat)
+        {
+            FLinearColor Color = bActive ? FLinearColor(1.8f,3.8f,2.4f) : FLinearColor(.65f,.095f,.018f);
+            if (Part == Fixture) Color = bActive ? FLinearColor(5.4f,7.f,5.9f) : FLinearColor::Black;
+            if (!bPower) Color = FLinearColor::Black;
+            Mat->SetVectorParameterValue(TEXT("Glow"), Color);
+        }
+    }
+}
+
+void AWardProp::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (Type == EWardProp::Locker)
+    {
+        if (bActive && !Occupant.IsValid())
+        {
+            bActive = false;
+            ForceNetUpdate();
+        }
+        return;
+    }
+    const float Previous = Fraction;
+    Fraction = FMath::FInterpConstantTo(Fraction, bActive ? 1.f : 0.f, DeltaSeconds, 1.6f);
+    if (Previous == Fraction) return;
+    const float Smoothed = Fraction * Fraction * (3.f - 2.f * Fraction);
+    const FRotator Next(0, Swing * 94.f * Smoothed, 0);
+    if (HasAuthority() && !bActive)
+    {
+        // A swinging door must not pin a pawn or a non-colliding apparition in its frame.
+        const FQuat Rotation = GetActorQuat() * Next.Quaternion();
+        const FVector Hinge = GetActorLocation();
+        const FVector Edge = Hinge + Rotation.RotateVector(FVector(0,LeafWidth,0));
+        const FVector Center = (Hinge + Edge)*.5 + FVector(0,0,105);
+        bool Obstructed = GetWorld()->OverlapAnyTestByObjectType(Center,Rotation,
+            FCollisionObjectQueryParams(ECC_Pawn),FCollisionShape::MakeBox(FVector(4,LeafWidth*.5f,102)));
+        for (TActorIterator<AAsylumGhost> It(GetWorld()); It && !Obstructed; ++It)
+            Obstructed = It->IsPresent() && FMath::PointDistToSegment(It->GetActorLocation(),Hinge,Edge) < 26.;
+        if (Obstructed)
+        {
+            bActive = true;
+            Fraction = Previous;
+            ForceNetUpdate();
+            return;
+        }
+    }
+    Body->SetRelativeRotation(Next);
+}
+
+FVector AWardProp::TargetPoint() const
+{
+    return HitBox->GetComponentLocation();
+}
+
+FVector AWardProp::GripPoint(const FVector& Hand) const
+{
+    const FTransform T = Body->GetComponentTransform();
+    if (Type == EWardProp::Switch) return T.TransformPosition({5,0,0});
+    if (Type == EWardProp::Locker) return T.TransformPosition({39,0,105});
+    if (Type == EWardProp::Generator) return T.TransformPosition({60,53,100});
+    if (Type == EWardProp::Exit) return T.TransformPosition({33,0,122});
+    if (Type == EWardProp::Evidence) return T.TransformPosition({3,0,0});
+    return T.TransformPosition({T.InverseTransformPosition(Hand).X > 0 ? 8. : -8.,83,98});
+}
+
+void AWardProp::SetHeadsetView(bool bRoomScale)
+{
+    // The XR camera already includes the player's physical height.
+    Slit->SetRelativeLocation(FVector(45,0,bRoomScale ? 0 : 158));
+    Slit->bLockToHmd = bRoomScale;
+}
+
+FString AWardProp::Prompt() const
+{
+    if (Type==EWardProp::Generator) return bPower ? TEXT("Generator abstellen") : TEXT("Generator starten");
+    if (Type==EWardProp::Exit) return TEXT("Zum Ausgang");
+    if (Type==EWardProp::Evidence)
+    {
+        if (auto* S=AClinicLoop::Find(GetWorld()); S && Record>=0 && (S->State().Evidence & (1<<(Record%3))))
+            return TEXT("Erneut lesen");
+        return Record==8 ? TEXT("Namen vorlesen") : TEXT("Spur untersuchen");
+    }
+    if (Type==EWardProp::Switch && !bPower) return TEXT("Kein Strom  /  Generator am Eingang");
+    if (Type == EWardProp::Door) return bActive ? TEXT("Tür schließen") : TEXT("Tür öffnen");
+    if (Type == EWardProp::Switch) return bActive ? TEXT("Licht ausschalten") : TEXT("Licht einschalten");
+    return bActive ? TEXT("Schrank belegt") : TEXT("Im Schrank verstecken");
+}
+
+bool AWardProp::Use(APawn* User)
+{
+    if (!HasAuthority() || !User) return false;
+    if (Type==EWardProp::Generator || Type==EWardProp::Exit || Type==EWardProp::Evidence)
+    {
+        auto* S=AClinicLoop::Find(GetWorld());
+        return S && S->Interact(this,User);
+    }
+    if (Type==EWardProp::Switch && !bPower) return false;
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Type == EWardProp::Locker)
+    {
+        if (bActive && !IsOccupiedBy(User)) return false;
+        Occupant = bActive ? nullptr : User;
+        if (!bActive) User->Tags.AddUnique(TEXT("AsylumHidden"));
+        else User->Tags.Remove(TEXT("AsylumHidden"));
+        User->SetActorHiddenInGame(!bActive);
+        User->SetActorEnableCollision(bActive);
+        User->ForceNetUpdate();
+    }
+    else
+    {
+        if (Now < CooldownUntil) return false;
+        CooldownUntil = Now + (Type == EWardProp::Door ? .65 : .2);
+        if (Type == EWardProp::Door && !bActive)
+        {
+            // Opening away from the player keeps the capsule clear of the moving leaf.
+            Swing = FVector::DotProduct(User->GetActorLocation() - GetActorLocation(), GetActorForwardVector()) >= 0 ? 1 : -1;
+        }
+    }
+    bActive = !bActive;
+    UpdateState();
+    PlayUseSound();
+    ForceNetUpdate();
+    return true;
+}
+
+void AWardProp::PlayUseSound_Implementation()
+{
+    if (GetNetMode() == NM_DedicatedServer) return;
+    const TCHAR* Path = Type == EWardProp::Door ? TEXT("/Game/Horror/Audio/S_Hinge.S_Hinge")
+        : Type == EWardProp::Locker ? TEXT("/Game/Horror/Audio/S_Locker.S_Locker")
+        : TEXT("/Game/Horror/Audio/S_Switch.S_Switch");
+    if (auto* Sound = LoadObject<USoundWave>(nullptr,Path))
+    {
+        const FVector View = UGameplayStatics::GetPlayerCameraManager(this,0)
+            ? UGameplayStatics::GetPlayerCameraManager(this,0)->GetCameraLocation() : TargetPoint();
+        const float Volume = FMath::Clamp(1.f - float(FVector::Distance(View, TargetPoint())) / 1150.f, 0.f, 1.f);
+        if (Volume > 0) UGameplayStatics::PlaySoundAtLocation(this, Sound, TargetPoint(), Volume, bActive ? 1.f : .92f);
+    }
+}
+
+void AWardProp::SetPower(bool bOn)
+{
+    if (bPower == bOn) return;
+    bPower=bOn;
+    UpdateState();
+    ForceNetUpdate();
+}
+
+void AWardProp::ResetFixture()
+{
+    if (Type!=EWardProp::Switch && Type!=EWardProp::Door) return;
+    bActive=bInitial;
+    Swing=1;
+    CooldownUntil=0;
+    UpdateState();
+    ForceNetUpdate();
+}
+
+void AWardProp::BuildStoryProp()
+{
+    auto Label = [&](const FString& Text, FVector At, float Size, FColor Color)
+    {
+        auto* Ink=NewObject<UTextRenderComponent>(this);
+        Ink->SetupAttachment(Body);
+        Ink->SetRelativeLocation(At);
+        Ink->SetHorizontalAlignment(EHTA_Center);
+        Ink->SetVerticalAlignment(EVRTA_TextCenter);
+        Ink->SetWorldSize(Size);
+        Ink->SetTextRenderColor(Color);
+        Ink->SetText(FText::FromString(Text));
+        Ink->RegisterComponent();
+    };
+    const FColor Ivory(255,235,185);
+    FString Name;
+    if (Type==EWardProp::Generator)
+    {
+        Name=TEXT("Diesel");
+        HitBox->SetRelativeLocation({4,0,66});
+        HitBox->SetBoxExtent({47,80,66});
+        Label(TEXT("NOTSTROM"),{40,-37,119},7.5f,Ivory);
+        Label(TEXT("G E N E R A T O R"),{0,0,159},13,Ivory);
+    }
+    else if (Type==EWardProp::Exit)
+    {
+        Name=TEXT("ExitGate");
+        HitBox->SetRelativeLocation({12,0,143});
+        HitBox->SetBoxExtent({24,157,143});
+        Label(TEXT("A U S G A N G"),{46,0,294},29,Ivory);
+    }
+    else
+    {
+        const auto& File=AClinicLoop::Page(Record);
+        HitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+        HitBox->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+        HitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        if (File.Writing>=0)
+        {
+            Name=FString::Printf(TEXT("Script%d"),File.Writing);
+            // From the observer facing the wall, local -Y reads left to right.
+            Body->SetRelativeScale3D(FVector(1,-1,1));
+            HitBox->SetBoxExtent({3,70,23});
+        }
+        else
+        {
+            Name=TEXT("CaseFile");
+            HitBox->SetBoxExtent({2,20,26});
+            Label(File.Title,{1.54,0,16.5},3.1f,FColor(57,9,6));
+            TArray<FString> Lines;
+            FString(File.Short).ParseIntoArrayLines(Lines);
+            for (int32 i=0;i<Lines.Num();++i)
+                Label(Lines[i],{1.54,0,10.4-3.9*i},2.43f,FColor(6,5,4));
+            Label(TEXT("Dr. H. Voss    /    1957"),{1.54,0,-20},2.01f,FColor(61,14,9));
+        }
+    }
+    const FString Model=FString::Printf(TEXT("/Game/Horror/Kirkbride/SM_%s.SM_%s"),*Name,*Name);
+    Body->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*Model));
+    // Pages, the generator and the exit are visible by reflected light only.
+    Light->SetVisibility(false);
+}
