@@ -17,9 +17,11 @@ void AWardProp::BuildBasementGenerator()
             auto* Source=It->FindComponentByClass<UStaticMeshComponent>();
             if (!Source || !Source->GetStaticMesh()) continue;
             Body->SetWorldTransform(Source->GetComponentTransform());
-            Body->SetStaticMesh(Source->GetStaticMesh());
-            for (int32 Slot=0; Slot<Source->GetNumMaterials(); ++Slot)
-                Body->SetMaterial(Slot,Source->GetMaterial(Slot));
+            UStaticMesh* OriginalMesh=Source->GetStaticMesh();
+            Body->SetStaticMesh(GeneratorMesh ? GeneratorMesh.Get() : OriginalMesh);
+            if (!GeneratorMesh)
+                for (int32 Slot=0; Slot<Source->GetNumMaterials(); ++Slot)
+                    Body->SetMaterial(Slot,Source->GetMaterial(Slot));
             Source->SetCanEverAffectNavigation(false);
             It->SetActorEnableCollision(false);
             It->SetActorHiddenInGame(true);

@@ -20,7 +20,6 @@ namespace AsylumGhost
 {
     const FName HiddenTag(TEXT("AsylumHidden"));
     constexpr double GracePeriod = 8.0;
-    constexpr float PatrolSpeed(bool bRotunde) { return bRotunde ? 175.f : 138.f; }
 
     // Ghosts fly past other pawns and loose physics props, but respect the same
     // walls, door leaves and invisible passage blockers as the player capsule.
@@ -39,6 +38,7 @@ namespace AsylumGhost
 
 AAsylumGhost::AAsylumGhost()
 {
+    Variants.SetNum(2);
     PrimaryActorTick.bCanEverTick = true;
     bReplicates = true;
     SetReplicateMovement(true);
@@ -92,6 +92,7 @@ void AAsylumGhost::SetPresent(bool bShow)
     if (!HasAuthority()) return;
     StagedTarget.Reset();
     StagedTurn.Reset();
+    const bool bPresenceChanged=bPresent!=bShow;
     bPresent = bShow;
     bHunting = false;
     PursuedPlayer.Reset();
@@ -100,6 +101,20 @@ void AAsylumGhost::SetPresent(bool bShow)
     PickStop(GetWorld()->GetTimeSeconds());
     OnRep_Present();
     ForceNetUpdate();
+    if (HasActorBegunPlay())
+    {
+        ReportHunt();
+        if (bPresenceChanged) OnGhostPresenceChanged(bPresent,GhostType);
+    }
+}
+
+void AAsylumGhost::ReportHunt()
+{
+    // SensePlayers tests several pawns and can end an encounter in the same pass.
+    // Report only the final transition, once, on the authoritative instance.
+    if (bReportedHunt==bHunting) return;
+    bReportedHunt=bHunting;
+    OnGhostHuntChanged(bHunting);
 }
 
 void AAsylumGhost::OnRep_Present()
@@ -124,7 +139,8 @@ void AAsylumGhost::BeginPlay()
     InitPatients();
     if (GetNetMode() != NM_DedicatedServer)
     {
-        if (bRotunde)
+        ApproachSounds.RemoveAll([](const TObjectPtr<USoundWave>& Sound){ return !Sound; });
+        if (bRotunde && ApproachSounds.IsEmpty())
         {
             for (const TCHAR* Name : {TEXT("S_Naehe01"),TEXT("S_Naehe02")})
             {
@@ -132,7 +148,7 @@ void AAsylumGhost::BeginPlay()
                 if (auto* Wave=LoadObject<USoundWave>(nullptr,*Path)) ApproachSounds.Add(Wave);
             }
         }
-        else Whisper->SetSound(LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Audio/S_Whisper.S_Whisper")));
+        else if (!bRotunde) Whisper->SetSound(LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Audio/S_Whisper.S_Whisper")));
     }
     UpdateAppearance();
     OnRep_Present();
@@ -157,7 +173,7 @@ void AAsylumGhost::UpdateAppearance()
     if (bRotunde && BindPatient())
     {
         Apparition->SetStaticMesh(nullptr);
-        Aura->SetLightColor(FLinearColor(.61f,.77f,.76f));
+        Aura->SetLightColor(AuraTint);
         return;
     }
     const TCHAR* Path = GhostType == 0
@@ -183,7 +199,7 @@ void AAsylumGhost::Tick(float DeltaSeconds)
         {
             for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
                 if (auto* PC = It->Get())
-                    if (APawn* Pawn = PC->GetPawn(); IsValid(Pawn) && !Players.Contains(Pawn))
+                    if (APawn* Pawn = PC->GetPawn(); IsValid(Pawn) && !Pawn->ActorHasTag(TEXT("WardObserver")) && !Players.Contains(Pawn))
                         Players.Add(Pawn,FPlayerMemory{Pawn->GetActorTransform(), Now + AsylumGhost::GracePeriod});
             NextSense = Now + .45;
         }
@@ -195,6 +211,7 @@ void AAsylumGhost::Tick(float DeltaSeconds)
         if (Now >= NextSense)
         {
             SensePlayers(Now);
+            ReportHunt();
             NextSense = Now + 0.10;
         }
         if (!bPresent) return;
@@ -220,11 +237,11 @@ void AAsylumGhost::Tick(float DeltaSeconds)
             Apparition->SetVisibility(true,true);
             bPendingPose=false;
             // Keep the original direction and natural tail when pursuit begins.
-            if (!ApproachSounds.IsEmpty())
+            if (ApproachVolume>0.f && !ApproachSounds.IsEmpty())
             {
                 Whisper->SetSound(ApproachSounds[GhostType%ApproachSounds.Num()]);
                 Whisper->SetPitchMultiplier(FMath::FRandRange(.92f,1.02f));
-                Whisper->FadeIn(.32f,.78f);
+                Whisper->FadeIn(.32f,ApproachVolume);
                 UE_LOG(LogTemp,Display,TEXT("Ward ghost: approach %s"),*ApproachSounds[GhostType%ApproachSounds.Num()]->GetName());
             }
         }
@@ -262,7 +279,7 @@ void AAsylumGhost::SensePlayers(double Now)
     {
         APlayerController* PC = It->Get();
         APawn* Player = PC ? PC->GetPawn() : nullptr;
-        if (!IsValid(Player)) continue;
+        if (!IsValid(Player) || Player->ActorHasTag(TEXT("WardObserver"))) continue;
         FPlayerMemory* Info = Players.Find(Player);
         if (!Info)
         {
@@ -278,7 +295,7 @@ void AAsylumGhost::SensePlayers(double Now)
         if (FMath::Abs(View.Z - Eyes.Z) > 160) continue;
         const double Distance = FVector::Dist2D(Here, View);
         const bool bSprinting = Player->GetVelocity().SizeSquared2D() > FMath::Square(405.);
-        const double SightRange = (GhostType == 0 ? 1350. : 1550.) + (bSprinting ? 450. : 0.);
+        const double SightRange = ((GhostType == 0 ? 1350. : 1550.) + (bSprinting ? 450. : 0.))*DetectionScale;
         if (Distance >= Closest || Distance > SightRange) continue;
         if (!bSprinting && Distance > 420. && Now >= SearchUntil
             && FVector::DotProduct(GetActorForwardVector(), (View - Here).GetSafeNormal2D()) < -0.15) continue;
@@ -288,7 +305,7 @@ void AAsylumGhost::SensePlayers(double Now)
         if (GetWorld()->LineTraceTestByChannel(Eyes, View, ECC_Visibility, Sight, AsylumGhost::BodyResponses())
             || GetWorld()->LineTraceTestByChannel(Eyes, View, ECC_Pawn, Sight, AsylumGhost::BodyResponses())) continue;
 
-        if (Distance < 83 && CanMove(Here, FVector(View.X, View.Y, Here.Z)))
+        if (Distance < CatchDistance && CanMove(Here, FVector(View.X, View.Y, Here.Z)))
         {
             CatchPlayer(*PC, *Player, Now);
             return;
@@ -335,6 +352,7 @@ void AAsylumGhost::CatchPlayer(APlayerController& Controller, APawn& Player, dou
         Player.ForceNetUpdate();
     }
     Controller.ClientSetCameraFade(true, FColor(48, 0, 3), FVector2D(1, 0), 1.65f, true);
+    OnGhostCaught(&Player);
     if (bRotunde) Dissipate(Now);
     else Controller.ClientMessage(TEXT("Erwischt! Du hast 8 Sekunden Vorsprung."), NAME_None, 3.f);
     for (TActorIterator<AAsylumGhost> It(GetWorld()); It; ++It)
@@ -366,7 +384,7 @@ void AAsylumGhost::PickStop(double Now)
         StopIndex = (StopIndex + 1) % Stops.Num();
     }
     Goal = Stops[StopIndex];
-    NextStop += FVector::Distance(GetActorLocation(), Goal) / AsylumGhost::PatrolSpeed(bRotunde);
+    NextStop += FVector::Distance(GetActorLocation(), Goal) / (bRotunde ? ApproachSpeed : 138.f);
 }
 
 bool AAsylumGhost::CanMove(const FVector& From, const FVector& To) const
@@ -473,7 +491,7 @@ void AAsylumGhost::MoveGhost(float DeltaSeconds, double Now)
     }
     else if (bHunting) Speed=GhostType==0 ? 430.f : 391.f;
     else if (Now<SearchUntil) Speed=bRotunde ? 290.f : 230.f;
-    else Speed=AsylumGhost::PatrolSpeed(bRotunde);
+    else Speed=bRotunde ? ApproachSpeed : 138.f;
     const FVector Next = FMath::VInterpConstantTo(Here, Waypoint, DeltaSeconds, Speed);
     if (bRotunde)
     {

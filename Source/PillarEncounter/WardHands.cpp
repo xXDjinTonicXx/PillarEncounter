@@ -203,7 +203,7 @@ void AWardPlayer::ProcessHands(APlayerController* PC, const FWardHandPose (&Hand
                 {
                     if (UseBattery(Squeeze>Pull))
                     {
-                        PC->SetHapticsByValue(.35f,.4f,Hand);
+                        PC->SetHapticsByValue(.35f,BatteryHaptics,Hand);
                         RumbleUntil[Side]=Now+.07;
                     }
                     LastHandUse=Now;

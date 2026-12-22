@@ -130,5 +130,5 @@ void AAsylumGhost::PosePatient(float Seconds)
         Bend(R?TEXT("hem_R"):TEXT("hem_L"),Drag*(-13.*Run+5.*Swing),Drag*4.3*Swing,Drag*(4.*Pull+2.*Sign*Breath));
     }
     Patient->MarkRefreshTransformDirty();
-    Aura->SetIntensity(.083f+.021f*Breath+.035f*Attack);
+    Aura->SetIntensity(AuraStrength*(.083f+.021f*Breath+.035f*Attack));
 }

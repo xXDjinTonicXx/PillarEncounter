@@ -11,7 +11,7 @@
 #include "Kismet/GameplayStatics.h"
 
 // A designer can place a single AsylumGhost in the level and edit its properties.
-// Otherwise spawn the same native class with defaults, as in older Rotunde maps.
+// Without a placed actor load the team blueprint, or use native defaults on older maps.
 void AAsylumGhost::StartRotunde(UWorld& World)
 {
     if (World.GetNetMode()==NM_Client) return;
@@ -30,7 +30,9 @@ void AAsylumGhost::StartRotunde(UWorld& World)
     }
     if (!Spirit)
     {
-        Spirit=World.SpawnActorDeferred<AAsylumGhost>(StaticClass(),Door,nullptr,nullptr,
+        UClass* DefaultSpirit=LoadClass<AAsylumGhost>(nullptr,
+            TEXT("/Game/Horror/Rotunde/Blueprints/BP_Geist.BP_Geist_C"),nullptr,LOAD_NoWarn);
+        Spirit=World.SpawnActorDeferred<AAsylumGhost>(DefaultSpirit ? DefaultSpirit : StaticClass(),Door,nullptr,nullptr,
             ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
         if (!Spirit) return;
         Spirit->bPresent=false;
@@ -38,6 +40,7 @@ void AAsylumGhost::StartRotunde(UWorld& World)
     }
     Spirit->Entrance=Door;
     Spirit->Elevator=Lift;
+    UE_LOG(LogTemp,Display,TEXT("Ward ghost class: %s"),*Spirit->GetClass()->GetName());
     Spirit->NextAppearance=World.GetTimeSeconds()+FMath::FRandRange(Spirit->FirstSeconds.X,Spirit->FirstSeconds.Y);
     Spirit->NextVariant=FMath::RandRange(0,1);
     Spirit->bAutoSpawn=true;
@@ -101,8 +104,8 @@ bool AAsylumGhost::InWard(const FVector& Point) const
 
 bool AAsylumGhost::TryManifest(double Now)
 {
-    // Hidden and temporarily safe players still have cameras. Include spectators
-    // and locker views in the veto, even though they cannot be hunted.
+    // Hiding and temporarily safe explorers still have eyes in the ward.
+    // The operator's remote monitor has no physical presence in the room.
     struct FObserver
     {
         APawn* Pawn;
@@ -117,7 +120,7 @@ bool AAsylumGhost::TryManifest(double Now)
         APlayerController* PC=It->Get();
         if (!IsValid(PC)) continue;
         APawn* Pawn=PC->GetPawn();
-        if (!IsValid(Pawn)) continue; // An operator at the monitors is not a target.
+        if (!IsValid(Pawn) || Pawn->ActorHasTag(TEXT("WardObserver"))) continue;
         FVector Eye;
         FRotator Look;
         PC->GetPlayerViewPoint(Eye,Look);
@@ -218,7 +221,7 @@ bool AAsylumGhost::TryManifest(double Now)
             if (PreviousTurn.IsSet()) Route.Add(PreviousTurn.GetValue());
             NextVariant=1-NextVariant;
             LastSeenAt=WakeAt=Now+WarningSeconds;
-            Retreat=Now+FMath::FRandRange(18.,26.);
+            Retreat=Now+FMath::Max(double(WarningSeconds)+1.,FMath::FRandRange(EncounterSeconds.X,EncounterSeconds.Y));
             UE_LOG(LogTemp,Display,TEXT("Ward ghost: manifested at %s (%s)"),*Site.ToString(),
                 PreviousTurn.IsSet()?TEXT("behind cover"):TEXT("rear approach"));
             return true;

@@ -1,17 +1,19 @@
 # Rotunde · Kurzguide
 
-**Levels → L_XR_Rotunde_EG** enthält alle Etagen. Zum Bauen Play beenden. **Alt+3** zeigt alles hell, **Alt+4** die Spielbeleuchtung.
+**Voraussetzungen** · UE 5.8 mit Meta XR (OculusXR), Visual Studio C++ Build Tools, Windows SDK. Im Projektordner `git lfs pull` ausführen.
 
-- **Outliner → Rotunde EG / OG / KG / Stadt**. W / E / R verschieben, drehen, skalieren. Strg+W dupliziert, Strg+S speichert. Leisten und Handlauf mitnehmen.
-- **Content → Horror → Rotunde** enthält die Modelle. Unter **Materialien** eine **MI_**-Instanz duplizieren, ändern und aufs Bauteil ziehen.
-- **Geschichte** enthält Schrift, Puppe, Sperrgitter und Vorplatz. Tags behalten. **Brand** über das Auge ausblenden. Bei Feuerstellen legt `Delay=4.5` den Start in Sekunden fest.
+**Start** · [Rotunde-Editor.cmd](Rotunde-Editor.cmd) baut und öffnet **L_XR_Rotunde_EG** mit allen Etagen.
 
-**F / VR-Trigger** benutzen oder nehmen · **R / X** Akku einsetzen · **L** Taschenlampe · **N** Nachtsicht. Die Wände erzählen die Geschichte.
+**Umbauen** · Play beenden. Im Outliner auswählen. W/E/R verschieben, drehen, skalieren · Strg+W duplizieren · Alt+3 hell · Alt+4 Spiellicht.
 
-**Zu zweit im LAN** · Auf beiden PCs denselben Stand bauen und [Start-LAN.cmd](Start-LAN.cmd) öffnen. Host wählt **1** (PC) oder **2** (VR). Wenn die Klinik geladen ist, wählt der zweite PC **3** und gibt die angezeigte IPv4 des Hosts ein.
+**Content → Horror → Rotunde → Blueprints** · Kamerapunkte, Brandstellen und Akkus ins Level ziehen. Globale Werte unter **Klassenstandardwerte** ändern. Effekte im **Event Graph** an beschriftete Knoten anschließen. Kompilieren und speichern.
 
-**Leitstelle** · Q/E, Pfeiltasten oder Mausrad wechseln die Kameras. Für Funk **V** gedrückt halten, in VR den rechten Stick drücken. Kameras unter **Geschichte → Leitstelle** verschieben und drehen. Die Tags `Index` und `Room` bestimmen Reihenfolge und Namen.
+**Spielen** · F/Trigger benutzen · R/X Akku wechseln · L Lampe · N Nachtsicht.
 
-[Ablauf und Bearbeitung](Docs/Geschichte.md) · [Musik](Docs/Musik.md) · [Geister](Docs/Geister.md) · [Batterien](Docs/Batterien.md) · [Ausstattung](Docs/Ausstattung.md)
+**Kameras testen** · [Start-LAN.cmd](Start-LAN.cmd) → **4** startet die Vorschau ohne zweiten PC. Q/E, ←/→ oder Mausrad wechseln Kameras.
+
+**LAN** · Gleichen Stand auf beiden PCs bauen. In Start-LAN.cmd wählt der Host **1** (PC) oder **2** (VR). Sobald die Klinik geladen ist, am zweiten PC **3** wählen und die Host-IPv4 eingeben. Für Funk V oder rechten VR-Stick gedrückt halten.
+
+[Blueprints und Ablauf](Docs/Geschichte.md) · [Musik](Docs/Musik.md) · [Geister](Docs/Geister.md) · [Batterien](Docs/Batterien.md) · [Ausstattung](Docs/Ausstattung.md)
 
 [EG](Docs/Rotunde_EG.svg) · [OG](Docs/Rotunde_OG.svg) · [Keller](Docs/Rotunde_KG.svg) · [Quellen](SourceAssets/Rotunde/CREDITS.md)

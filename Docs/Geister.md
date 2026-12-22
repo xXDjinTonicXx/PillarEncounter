@@ -1,11 +1,24 @@
 # Geister in der Rotunde
 
-- **Stoff, Haut und Haare** unter `Content/Horror/Ghosts/Patient` ändern. In `MI_Patient_*` regeln **Farbe**, **Webstruktur**, **Rauheit** und **Glanz** das Material. Für eine eigene Variante das Material duplizieren und im passenden Slot von `SK_Wraith` oder `SK_Mourner` einsetzen.
-- **Häufigkeit** unter **Rotunde EG → Geschichte → Begegnungen → Geist · Verhalten → Details → Rotunde** einstellen. **First Seconds** setzt den ersten Versuch nach 18–33 s, **Quiet Seconds** die Pause nach dem Verschwinden auf 31–55 s (X = Minimum, Y = Maximum). Fehlt ein freier Platz, prüft das Spiel nach 2,5 s erneut.
-- **Verfolgung** am selben Actor anpassen. **Warning Seconds** gibt 1,8 s Vorwarnung. **Wraith Speed** und **Mourner Speed** bestimmen das Spitzentempo (552 und 505 cm/s, Sprint 580 cm/s). **Reach Strength** steuert den Griff und **Cloth Strength** das Nachschwingen.
-- **Modell** in `SourceAssets/Ghosts/SK_*.blend` mit Blender 5 öffnen. Die Materialvorschau zeigt die Texturen, solange beide PNGs neben der Datei liegen. Im Pose Mode die Arme, Finger, Haare und den Saum testen. Beim FBX-Export Mesh und Armature auswählen, Achsen −Y/Z, **Add Leaf Bones** und **Bake Animation** aus. Die Knochennamen behalten und das passende Skeletal Mesh in Unreal reimportieren.
-- **Animation** läuft direkt auf 29 Knochen. Kopf, Hände und Stoff in [WardGhostMotion.cpp](../Source/PillarEncounter/WardGhostMotion.cpp) feinabstimmen. Der Geist kommt bevorzugt hinter einer offenen Tür oder Ecke hervor. Sonst nähert er sich von hinten. Beide Varianten prüfen die Sicht vor dem Erscheinen. Zum Entkommen sprinten oder in einem Spind verstecken.
+Im Outliner unter **Rotunde EG → Geschichte → Begegnungen** den vorhandenen **BP_Geist** auswählen. Er steuert beide Varianten. Ein zweiter Actor ist dafür unnötig.
 
-- **Geräusche** unter `Horror → Rotunde → Audio → S_Naehe01` und `S_Naehe02` tauschen. Für die Ortung Mono verwenden. [Aufnahmen und Quellen](../SourceAssets/Rotunde/Spuk/SOURCES.md)
+**Details → Geist → Begegnung** · X setzt das Minimum, Y das Maximum in Sekunden.
 
-Die Erzeugungsskripte `ward_ghosts.py` und `import_ward_ghosts.py` überschreiben die jeweiligen Quelldateien und Materialparameter. Manuelle Varianten vor dem erneuten Erzeugen separat sichern.
+| Feld | Standard |
+|---|---|
+| Erste Begegnung | 18–33 s bis zum ersten Versuch |
+| Pause | 31–55 s nach dem Verschwinden |
+| Dauer der Begegnung | 18–26 s, bei Sichtverlust auch kürzer |
+| Vorsprung | 1,8 s bis der Geist zugreifen kann |
+| Jagdtempo Wraith / Mourner | 552 / 505 cm/s, Sprint 580 cm/s |
+
+**Details → Geist → Darstellung** · Armbewegung, Stoff und Haare, Lichtfarbe und Leuchtstärke anpassen. Bei **Patientenmodelle** ist Platz 0 für Wraith, 1 für Mourner. Das Skelett muss passen. Unter **Annäherungsgeräusche** Mono-Aufnahmen für die Ortung einsetzen. Ein Eintrag gilt für beide, eine leere Liste lädt die [Originalaufnahmen](../SourceAssets/Rotunde/Spuk/SOURCES.md).
+
+**BP_Geist → Event Graph** · Eigene Effekte an die vorhandenen Knoten **Geist erschienen oder verschwunden**, **Jagd begonnen oder beendet** oder **Spieler gefangen** anschließen. Diese Ereignisse laufen auf dem Server.
+
+## Eigene Varianten
+
+- **Material** · Unter `Content/Horror/Ghosts/Patient` eine `MI_Patient_*` duplizieren. Farbe, Webstruktur, Rauheit und Glanz ändern und die Kopie am gewünschten Skeletal Mesh einsetzen.
+- **Blender** · [SK_Wraith](../SourceAssets/Ghosts/SK_Wraith.blend) oder [SK_Mourner](../SourceAssets/Ghosts/SK_Mourner.blend) in Blender 5 öffnen. Beide PNGs neben der Datei lassen. Im Pose Mode testen und die Knochennamen behalten. Mesh und Armature als FBX exportieren, Achsen −Y/Z, **Add Leaf Bones** und **Bake Animation** aus. Unter eigenem Namen importieren und bei **Patientenmodelle** einsetzen.
+
+Die [Animation](../Source/PillarEncounter/WardGhostMotion.cpp) bewegt 29 Knochen. Eigene Varianten separat sichern, bevor ihr die Erzeugungsskripte erneut ausführt.

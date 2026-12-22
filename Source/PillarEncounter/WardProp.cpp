@@ -93,6 +93,7 @@ void AWardProp::BeginPlay()
         return;
     }
     const TCHAR* Model = TEXT("/Game/Horror/SM_WardDoor.SM_WardDoor");
+    UStaticMesh* OverrideMesh=DoorMesh.Get();
     if (Type == EWardProp::Door)
     {
         Body->SetRelativeScale3D(FVector(1,LeafWidth / 100.f,1.025));
@@ -102,21 +103,27 @@ void AWardProp::BeginPlay()
     else if (Type == EWardProp::Switch)
     {
         Model = TEXT("/Game/Horror/SM_Switch.SM_Switch");
+        OverrideMesh=SwitchMesh.Get();
         HitBox->SetRelativeLocation(FVector(3,0,0));
         HitBox->SetBoxExtent(FVector(3,10,13));
         HitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
         HitBox->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
         HitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
         Fixture->SetWorldLocation(LampLocation);
-        Fixture->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Horror/SM_Fixture.SM_Fixture")));
+        Fixture->SetStaticMesh(LampMesh ? LampMesh.Get() : LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Horror/SM_Fixture.SM_Fixture")));
+        Light->SetIntensity(RoomCandelas);
+        Light->SetAttenuationRadius(RoomRadius);
+        Light->SetLightColor(RoomTint);
     }
     else
     {
         Model = TEXT("/Game/Horror/SM_Locker.SM_Locker");
+        OverrideMesh=LockerMesh.Get();
+        Slit->SetFieldOfView(LockerFOV);
         HitBox->SetRelativeLocation(FVector(0,0,105));
         HitBox->SetBoxExtent(FVector(38,47,105));
     }
-    Body->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Model));
+    Body->SetStaticMesh(OverrideMesh ? OverrideMesh : LoadObject<UStaticMesh>(nullptr, Model));
     UpdateState();
     SetActorTickEnabled(Type == EWardProp::Door || (Type == EWardProp::Locker && HasAuthority()));
 }
@@ -165,10 +172,10 @@ void AWardProp::Tick(float DeltaSeconds)
         return;
     }
     const float Previous = Fraction;
-    Fraction = FMath::FInterpConstantTo(Fraction, bActive ? 1.f : 0.f, DeltaSeconds, 1.6f);
+    Fraction = FMath::FInterpConstantTo(Fraction, bActive ? 1.f : 0.f, DeltaSeconds, 1.f/DoorSeconds);
     if (Previous == Fraction) return;
     const float Smoothed = Fraction * Fraction * (3.f - 2.f * Fraction);
-    const FRotator Next(0, Swing * 94.f * Smoothed, 0);
+    const FRotator Next(0, Swing * DoorDegrees * Smoothed, 0);
     if (HasAuthority() && !bActive)
     {
         // A swinging door must not pin a pawn or a non-colliding apparition in its frame.
@@ -248,17 +255,18 @@ FString AWardProp::Prompt() const
 
 bool AWardProp::Use(APawn* User)
 {
-    if (!HasAuthority() || !User) return false;
+    if (!HasAuthority() || !User || User->ActorHasTag(TEXT("WardObserver"))) return false;
     AVessStory* Plot=AVessStory::Find(GetWorld());
     if (Plot && Plot->Locked(this)) return false;
     if (Type==EWardProp::Generator && bBasementCircuit)
     {
         const double Now=GetWorld()->GetTimeSeconds();
         if (Now<CooldownUntil) return false;
-        CooldownUntil=Now+.4;
+        CooldownUntil=Now+GeneratorDelay;
         SetPower(!bPower);
         if (bPower && Plot) Plot->Powered();
         PlayUseSound(bPower);
+        OnWardUse(Type,User,bPower);
         return true;
     }
     if (Type==EWardProp::Generator || Type==EWardProp::Exit || Type==EWardProp::Evidence)
@@ -281,7 +289,8 @@ bool AWardProp::Use(APawn* User)
     else
     {
         if (Now < CooldownUntil) return false;
-        CooldownUntil = Now + (Type==EWardProp::Gate ? 1.25 : Type==EWardProp::Door ? .65 : .2);
+        CooldownUntil = Now + (Type==EWardProp::Gate ? FMath::Max(1.25,1./GateRate) :
+            Type==EWardProp::Door ? FMath::Max(.65,double(DoorSeconds)) : .2);
         if (Type == EWardProp::Door && !bActive)
         {
             // Opening away from the player keeps the capsule clear of the moving leaf.
@@ -292,6 +301,7 @@ bool AWardProp::Use(APawn* User)
     UpdateState();
     PlayUseSound(bActive);
     ForceNetUpdate();
+    OnWardUse(Type,User,bActive);
     return true;
 }
 
@@ -304,12 +314,14 @@ void AWardProp::PlayUseSound_Implementation(bool bOpening)
         Type==EWardProp::Locker ? (bOpening ? TEXT("S_Locker") : TEXT("S_LockerClose")) :
         (bOpening ? TEXT("S_Switch") : TEXT("S_SwitchOff"));
     const FString Path=FString::Printf(TEXT("/Game/Horror/Audio/%s.%s"),Take,Take);
-    if (auto* Sound = LoadObject<USoundWave>(nullptr,*Path))
+    USoundWave* Sound=(bOpening ? ActiveSounds : InactiveSounds).FindRef(Type).Get();
+    if (!Sound) Sound=LoadObject<USoundWave>(nullptr,*Path);
+    if (Sound)
     {
         const FVector View = UGameplayStatics::GetPlayerCameraManager(this,0)
             ? UGameplayStatics::GetPlayerCameraManager(this,0)->GetCameraLocation() : TargetPoint();
         const FVector At=TargetPoint(View);
-        const float Volume = FMath::Clamp(1.f - float(FVector::Distance(View, At)) / 1150.f, 0.f, 1.f);
+        const float Volume = PropVolume*FMath::Clamp(1.f - float(FVector::Distance(View, At)) / 1150.f, 0.f, 1.f);
         if (Volume<=0) return;
         if (Type==EWardProp::Generator && bOpening)
             StartSound=UGameplayStatics::SpawnSoundAtLocation(this,Sound,At,FRotator::ZeroRotator,Volume);
@@ -323,6 +335,7 @@ void AWardProp::SetPower(bool bOn)
     bPower=bOn;
     UpdateState();
     ForceNetUpdate();
+    if (HasAuthority()) OnWardPower(Type,bPower);
 }
 
 void AWardProp::ResetFixture()
@@ -392,7 +405,7 @@ void AWardProp::BuildStoryProp()
         }
     }
     const FString Model=FString::Printf(TEXT("/Game/Horror/Kirkbride/SM_%s.SM_%s"),*Name,*Name);
-    Body->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*Model));
+    Body->SetStaticMesh(Type==EWardProp::Generator && GeneratorMesh ? GeneratorMesh.Get() : LoadObject<UStaticMesh>(nullptr,*Model));
     // Pages, the generator and the exit are visible by reflected light only.
     Light->SetVisibility(false);
 }

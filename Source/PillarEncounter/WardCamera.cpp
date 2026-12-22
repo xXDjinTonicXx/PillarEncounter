@@ -45,7 +45,8 @@ FString AWardPlayer::CameraTimecode() const
 
 bool AWardPlayer::RecordingLampOn() const
 {
-    return FMath::Fmod(CameraTime,1.)<.65;
+    const double Cycle=FMath::Max(.1,double(RecordingCycle));
+    return FMath::Fmod(CameraTime,Cycle)<.65*Cycle;
 }
 
 void AWardPlayer::DrawCamera(AHUD* HUD,float Width,float Height,float Scale) const

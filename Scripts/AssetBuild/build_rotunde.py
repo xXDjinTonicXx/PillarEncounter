@@ -249,5 +249,7 @@ if not partial_tags:
         grade.set_editor_property(k,v)
     post.set_editor_property('settings',grade)
 
+from runpy import run_path
+run_path(str(Path(__file__).with_name('migrate_rotunde_blueprints.py')))['migrate_loaded']()
 assert ls.save_current_level()
 u.log('Rotunde EG: saved '+str(len(rows))+' actors at '+target)

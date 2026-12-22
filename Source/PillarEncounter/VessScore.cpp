@@ -7,7 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
-#include "Sound/SoundWave.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -18,13 +18,16 @@ TAutoConsoleVariable<float> RotundeMusic(TEXT("pe.Music"),1.f,
 void AVessStory::LoadScore()
 {
     if (GetNetMode()==NM_DedicatedServer) return;
-    // Loading the wave assets at map start avoids file lookups during a scare.
-    for (const TCHAR* Name : {TEXT("Hilferuf"),TEXT("Lotte"),TEXT("Brief"),TEXT("Nachtwache"),TEXT("Vess"),
-                              TEXT("Jagd"),TEXT("Fahrt"),TEXT("Rueckkehr"),TEXT("Heimweg")})
-    {
-        const FString Path=FString::Printf(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_%s.S_%s"),Name,Name);
-        if (auto* Wave=LoadObject<USoundWave>(nullptr,*Path)) Score.Add(FName(Name),Wave);
-    }
+    for (FVessAudio* Item : {&HelpMusic,&DollMusic,&NurseMusic,&LetterMusic,&BookMusic,&HuntMusic,
+            &RideMusic,&ReturnMusic,&EndMusic,&TremorSound,&BurnSound,&WhisperSound,&BellSound,
+            &ReleaseSound,&BlazeSound,&RetrySound})
+        Item->Loaded=Item->Sound.LoadSynchronous();
+}
+
+void AVessStory::PlayEffect(const FVessAudio& Audio)
+{
+    if (Audio.Loaded && Audio.Gain>0.f)
+        UGameplayStatics::PlaySound2D(this,Audio.Loaded,Audio.Gain);
 }
 
 void AVessStory::FadeScore(float Seconds)
@@ -34,16 +37,16 @@ void AVessStory::FadeScore(float Seconds)
     CurrentCue=NAME_None;
 }
 
-void AVessStory::PlayCue(FName Cue,float Gain,float Attack)
+void AVessStory::PlayCue(FName Cue,const FVessAudio& Audio,float Attack)
 {
-    if (bEpilogue || !Score.Contains(Cue)) return;
+    if (bEpilogue || !Audio.Loaded) return;
     FadeScore(Cue=="Jagd" || Cue=="Fahrt" ? .48f : 1.48f);
     CurrentCue=Cue;
     Played.Add(Cue);
     const float Volume=FMath::Clamp(RotundeMusic.GetValueOnGameThread(),0.f,1.f);
-    if (Volume>0.f)
+    if (Volume>0.f && Audio.Gain>0.f && MusicVolume>0.)
     {
-        Voice=UGameplayStatics::CreateSound2D(this,Score.FindRef(Cue),Gain*Volume);
+        Voice=UGameplayStatics::CreateSound2D(this,Audio.Loaded,Audio.Gain*Volume*float(MusicVolume));
         if (Voice.IsValid()) Voice->FadeIn(Attack,1.f);
     }
     UE_LOG(LogTemp,Display,TEXT("Rotunde music %s audio=%d"),*Cue.ToString(),int(Voice.IsValid()));
@@ -54,42 +57,42 @@ void AVessStory::PlayLiftReturn()
     // Only the passenger who actually made it back hears this sting.
     FocusedMessage=NAME_None;
     RevealUntil=GetWorld()->GetTimeSeconds()+AWardLift::RevealSeconds;
-    PlayCue("Rueckkehr",.58f,.025f);
+    PlayCue("Rueckkehr",ReturnMusic,.025f);
 }
 
 void AVessStory::PlayEpilogue()
 {
     // Triggered locally when THIS player walks through the door, not when
     // the first survivor crosses the threshold in multiplayer.
-    PlayCue("Heimweg",.59f,.085f);
+    PlayCue("Heimweg",EndMusic,.085f);
     bEpilogue=true;
-    if (BurningSound.IsValid()) BurningSound->FadeOut(3.2f,0.f);
+    if (BurningSound.IsValid()) BurningSound->FadeOut(float(RoarFade),0.f);
 }
 
 // Music follows the local gaze. Only CheckReading on the server changes
 // objectives, so the optional messages never block progression.
 void AVessStory::ScoreReading(APlayerController* PC,double Time)
 {
-    struct FMessageScore { FName Tag, Cue; float Gain; };
-    static const FMessageScore Messages[]={
-        {"HelpUs",    "Hilferuf",   .38f},
-        {"DollWords", "Lotte",      .47f},
-        {"NurseWords","Nachtwache", .41f},
-        {"LastWords", "Brief",      .48f},
-        {"BookWords", "Vess",       .43f}
+    struct FMessageScore { FName Tag, Cue; const FVessAudio* Audio; };
+    const FMessageScore Messages[]={
+        {"HelpUs",    "Hilferuf",   &HelpMusic},
+        {"DollWords", "Lotte",      &DollMusic},
+        {"NurseWords","Nachtwache", &NurseMusic},
+        {"LastWords", "Brief",      &LetterMusic},
+        {"BookWords", "Vess",       &BookMusic}
     };
     for (const auto& Message:Messages)
     {
-        if (Played.Contains(Message.Cue) || !LookingAtWords(PC,Point(Message.Tag))) continue;
+        if (!Message.Audio->Loaded || Played.Contains(Message.Cue) || !LookingAtWords(PC,Point(Message.Tag))) continue;
         if (FocusedMessage!=Message.Tag)
         {
             FocusedMessage=Message.Tag;
             FocusStarted=Time;
         }
         // Ignore quick glances past a sign. Leave the start of the piano audible.
-        if (Time-FocusStarted>=.32)
+        if (Time-FocusStarted>=FMath::Min(MusicLeadTime,ReadTime*.5))
         {
-            PlayCue(Message.Cue,Message.Gain,.11f);
+            PlayCue(Message.Cue,*Message.Audio,.11f);
             FocusedMessage=NAME_None;
         }
         return;
@@ -99,20 +102,20 @@ void AVessStory::ScoreReading(APlayerController* PC,double Time)
 
 void AVessStory::Listen()
 {
-    if (bEpilogue || Phase>=EVessStage::Fire || Score.IsEmpty()) return;
+    if (bEpilogue || Phase>=EVessStage::Fire) return;
     const double T=GetWorld()->GetTimeSeconds();
     if (T<NextListen || T<RevealUntil) return;
     NextListen=T+.08;
     auto* PC=GetWorld()->GetFirstPlayerController();
     APawn* P=PC ? PC->GetPawn() : nullptr;
-    if (!P || !PC->IsLocalController()) return;
+    if (!P || P->ActorHasTag("WardObserver") || !PC->IsLocalController()) return;
     const FVector Here=P->GetActorLocation();
     if (Phase==EVessStage::Lift && Lift.IsValid())
     {
         const ELiftStep Step=Lift->Phase();
         const bool Riding=(Step==ELiftStep::Closing || Step==ELiftStep::Rush) &&
             FVector::DistSquared(Here,Lift->GetActorLocation())<FMath::Square(510.);
-        if (Riding && !bInCab) PlayCue("Fahrt",.4f,.12f);
+        if (Riding && !bInCab) PlayCue("Fahrt",RideMusic,.12f);
         if (!Riding && bInCab && CurrentCue=="Fahrt") FadeScore(.68f);
         bInCab=Riding;
         if (Riding || Step==ELiftStep::Arrival || Step==ELiftStep::Street)
@@ -134,8 +137,8 @@ void AVessStory::Listen()
     }
     if (Threat && !bHunted && T>=NextHunt)
     {
-        PlayCue("Jagd",.34f,.85f);
-        NextHunt=T+50.;
+        PlayCue("Jagd",HuntMusic,.85f);
+        NextHunt=T+HuntInterval;
     }
     if (!Threat && bHunted && CurrentCue=="Jagd") FadeScore(2.15f);
     bHunted=Threat;

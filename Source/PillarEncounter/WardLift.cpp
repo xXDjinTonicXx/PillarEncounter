@@ -27,10 +27,7 @@
 
 namespace
 {
-constexpr float DoorTime=.91f;
-constexpr float RideTime=2.1f;
 constexpr float Depth=360.f;
-constexpr float StepOut=48.f;
 constexpr float ClearDoor=85.f;
 float Smooth(float Value)
 {
@@ -175,7 +172,7 @@ void AWardLift::CallForStory()
 bool AWardLift::Use(APawn* User)
 {
     if (AVessStory* Plot=AVessStory::Find(GetWorld()); Plot && Plot->Locked(this)) return false;
-    if (!HasAuthority() || !User || !bReady || Step!=ELiftStep::Idle) return false;
+    if (!HasAuthority() || !User || User->ActorHasTag(TEXT("WardObserver")) || !bReady || Step!=ELiftStep::Idle) return false;
     const FVector P=Depart.InverseTransformPosition(ViewCenter(User));
     if (P.Y<0. || P.Y>320. || FMath::Abs(P.X)>380. || P.Z< -10. || P.Z>300.) return false;
     OpenFrom=0.f;
@@ -196,7 +193,7 @@ void AWardLift::StepSounds()
     if (GetNetMode()==NM_DedicatedServer) return;
     auto* PC=GetWorld()->GetFirstPlayerController();
     APawn* Listener=PC ? PC->GetPawn() : nullptr;
-    if (!Listener) return;
+    if (!Listener || Listener->ActorHasTag(TEXT("WardObserver"))) return;
     const FVector Ear=ViewCenter(Listener);
     const bool InCity=FVector::DistSquared(Ear,Arrive.GetLocation())<1800.*1800.;
     const bool NearCab=FVector::DistSquared(Ear,Depart.GetLocation())<1100.*1100.;
@@ -206,17 +203,17 @@ void AWardLift::StepSounds()
         StreetSound.Reset();
     }
     if (!InCity && !NearCab) return;
-    auto Play=[this](const TCHAR* Name,float Volume)
+    auto Play=[this](USoundWave* Replacement,const TCHAR* Name,float Volume)
     {
-        if (auto* Sound=RideSound(Name)) UGameplayStatics::PlaySound2D(this,Sound,Volume);
+        if (auto* Sound=Replacement ? Replacement : RideSound(Name)) UGameplayStatics::PlaySound2D(this,Sound,Volume);
     };
     if (Step==ELiftStep::Opening || Step==ELiftStep::Closing || Step==ELiftStep::Arrival)
-        Play(TEXT("S_LiftDoor"),.55f);
-    if (Step==ELiftStep::Rush) Play(TEXT("S_LiftRide"),.76f);
+        Play(DoorAudio.Get(),TEXT("S_LiftDoor"),.55f);
+    if (Step==ELiftStep::Rush) Play(RideAudio.Get(),TEXT("S_LiftRide"),.76f);
     if (Step==ELiftStep::Arrival && InCity)
     {
-        Play(TEXT("S_LiftDing"),.47f);
-        if (auto* Sound=RideSound(TEXT("S_City")))
+        Play(DingAudio.Get(),TEXT("S_LiftDing"),.47f);
+        if (auto* Sound=CityAudio ? CityAudio.Get() : RideSound(TEXT("S_City")))
         {
             StreetSound=UGameplayStatics::SpawnSound2D(this,Sound,1.f);
             if (StreetSound.IsValid()) StreetSound->FadeIn(.77f,.56f);
@@ -239,7 +236,7 @@ void AWardLift::Animate(float Age)
     const bool Riding=Step==ELiftStep::Rush;
     const float Progress=Riding?Smooth(Age/RideTime):
         (Step==ELiftStep::Arrival || Step==ELiftStep::Street || Step==ELiftStep::Reset ? 1.f:0.f);
-    const int32 Floor=1+FMath::FloorToInt(Progress*15.f);
+    const int32 Floor=1+FMath::FloorToInt(Progress*(DestinationFloor-1));
     if (LastNumber!=Floor)
     {
         LastNumber=Floor;
@@ -290,6 +287,7 @@ bool AWardLift::Restore(APawn* P)
         for (TActorIterator<AWardPlayer> It(GetWorld());It;++It)
             if (It->GetOwner()==P->GetController()) { It->LiftReturned(); break; }
         UE_LOG(LogTemp,Display,TEXT("Lift: returned to main entrance %s"),*P->GetActorLocation().ToString());
+        OnPassengerReturned(P);
         return true;
     }
     return false;
@@ -327,7 +325,7 @@ void AWardLift::Drive(double Now,float Age)
     {
         APlayerController* PC=It->Get();
         APawn* P=PC?PC->GetPawn():nullptr;
-        if (!P || P->IsHidden()) continue;
+        if (!P || P->ActorHasTag(TEXT("WardObserver")) || P->IsHidden()) continue;
         const FVector Local=(AtCity?Arrive:Depart).InverseTransformPosition(ViewCenter(P));
         if (AtCity)
         {
@@ -349,7 +347,7 @@ void AWardLift::Drive(double Now,float Age)
     case ELiftStep::Boarding:
         if (InDoor || Inside.IsEmpty()) BoardedAt=-1.;
         else if (BoardedAt<0.) BoardedAt=Now;
-        if ((BoardedAt>=0. && Now-BoardedAt>=.85) || (Age>9.f && !AVessStory::Find(GetWorld()) && Inside.IsEmpty() && !InDoor))
+        if ((BoardedAt>=0. && Now-BoardedAt>=BoardingDelay) || (Age>9.f && !AVessStory::Find(GetWorld()) && Inside.IsEmpty() && !InDoor))
             SetStep(ELiftStep::Closing);
         break;
     case ELiftStep::Closing:
@@ -376,7 +374,7 @@ void AWardLift::Drive(double Now,float Age)
         for (auto It=Returning.CreateIterator();It;++It)
         {
             APawn* P=It.Key().Get();
-            if (!P || !P->GetController() || (Now>=It.Value() && Restore(P))) It.RemoveCurrent();
+            if (!P || P->ActorHasTag(TEXT("WardObserver")) || !P->GetController() || (Now>=It.Value() && Restore(P))) It.RemoveCurrent();
         }
         if (Step==ELiftStep::Arrival && Age>=DoorTime) SetStep(ELiftStep::Street);
         else if (Step==ELiftStep::Street && Inside.IsEmpty() && Returning.IsEmpty())
@@ -395,6 +393,7 @@ void AWardLift::Tick(float Seconds)
         Drive(Now,FMath::Max(0.,Now-Since));
     if (Step!=Shown)
     {
+        const ELiftStep PreviousPhase=Shown;
         Shown=Step;
         HitBox->SetCollisionEnabled(Step==ELiftStep::Idle?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
         for (auto& Lamp:CabinLights)
@@ -403,6 +402,7 @@ void AWardLift::Tick(float Seconds)
             if (Lamp.IsValid()) Lamp->GetLightComponent()->SetVisibility(
                 Step==ELiftStep::Rush || Step==ELiftStep::Arrival || Step==ELiftStep::Street);
         StepSounds();
+        OnLiftPhaseChanged(PreviousPhase,Step);
     }
     if (StreetSound.IsValid())
         if (auto* PC=GetWorld()->GetFirstPlayerController())

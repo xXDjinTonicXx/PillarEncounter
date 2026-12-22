@@ -49,7 +49,7 @@ void AWardProp::BuildGate()
     }
     SetTickGroup(TG_PostPhysics);
     BuildWardHallCopy(*GetWorld(),GetActorLocation(),GetActorForwardVector());
-    if (!HasAuthority() && GatePosition>0.f) TickGate(2.f);
+    if (!HasAuthority() && GatePosition>0.f) TickGate(1.f/GateRate);
 }
 
 void AWardProp::TickGate(float DeltaSeconds)
@@ -58,7 +58,7 @@ void AWardProp::TickGate(float DeltaSeconds)
     // Only the server advances past a potentially occupied sweep. Clients
     // follow the confirmed position, including pauses and reversals.
     const float Target=HasAuthority() ? (bActive ? 1.f : 0.f) : GatePosition;
-    const float Next=FMath::FInterpConstantTo(Fraction,Target,DeltaSeconds,HasAuthority() ? .85f : 1.3f);
+    const float Next=FMath::FInterpConstantTo(Fraction,Target,DeltaSeconds,HasAuthority() ? GateRate : GateRate*(1.3f/.85f));
     if (Next==Fraction) return;
     UStaticMeshComponent* Leaves[2]={Body.Get(),Fixture.Get()};
     FTransform Pose[2];
@@ -111,7 +111,7 @@ void AWardProp::TickHallLoop()
     {
         APlayerController* PC=It->Get();
         APawn* P=PC ? PC->GetPawn() : nullptr;
-        if (!P || P->IsHidden() || !P->GetActorEnableCollision()) continue;
+        if (!P || P->ActorHasTag(TEXT("WardObserver")) || P->IsHidden() || !P->GetActorEnableCollision()) continue;
         const FVector Start=P->GetActorLocation();
         FVector Eye=Start;
         if (!P->IsA<ACharacter>())
@@ -164,7 +164,7 @@ void AWardProp::TickHallLoop()
     if (bCloseAfterPass && !bHoldOpen && bActive)
     {
         bActive=false;
-        CooldownUntil=GetWorld()->GetTimeSeconds()+1.25;
+        CooldownUntil=GetWorld()->GetTimeSeconds()+FMath::Max(1.25,1./GateRate);
         PlayUseSound(false);
         ForceNetUpdate();
     }

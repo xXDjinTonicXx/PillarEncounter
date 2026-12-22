@@ -1,6 +1,6 @@
 ﻿# Windows PowerShell 5.1. Test ohne Spielstart: .\Scripts\Start-LAN.ps1 -Mode Camera -IP 192.168.1.20 -DryRun
 param(
-    [ValidateSet('Host','VR','Camera')][string]$Mode,
+    [ValidateSet('Host','VR','Camera','Preview')][string]$Mode,
     [Alias('HostIP','Address')][string]$IP,
     [switch]$DryRun
 )
@@ -63,12 +63,14 @@ try {
         Write-Host '1   Klinik erkunden am PC  (Host)'
         Write-Host '2   Klinik erkunden in VR  (Host mit verbundenem Headset)'
         Write-Host '3   Kameras bedienen am zweiten PC'
+        Write-Host '4   Kameras alleine testen  (Vorschau ohne LAN)'
         Write-Host '0   Beenden'
         do {
-            switch (Read-Host 'Wähle 1, 2, 3 oder 0') {
+            switch (Read-Host 'Wähle 1, 2, 3, 4 oder 0') {
                 '1' { $Mode = 'Host' }
                 '2' { $Mode = 'VR' }
                 '3' { $Mode = 'Camera' }
+                '4' { $Mode = 'Preview' }
                 '0' { exit 0 }
             }
         } until ($Mode)
@@ -88,6 +90,9 @@ try {
         if (-not (Test-PrivateIPv4 $IP)) { throw 'Ungültige Hostadresse. Erlaubt ist eine private IPv4 ohne Port.' }
         $Destination = "$($IP):$Port"
         Write-Host "Verbinde mit $Destination. Wechsle die Kamera mit Q/E oder Pfeil links/rechts."
+    } elseif ($Mode -eq 'Preview') {
+        $Destination = "/Game/Levels/$Map"
+        Write-Host 'Vorschau ohne Netzwerk. Gespeicherte Kameras mit Q/E, Pfeiltasten oder Mausrad testen.'
     } else {
         $Destination = "/Game/Levels/$Map" + '?listen?WardCCTV=1'
         Write-Host 'Sobald die Klinik geladen ist, gib dem zweiten Spieler die Adresse eures gemeinsamen LANs oder WLANs.'
@@ -95,9 +100,10 @@ try {
         if (-not $Addresses.Count) { Write-Warning 'Keine private IPv4 gefunden. Prüfe deine Netzwerkverbindung.' }
         foreach ($Address in $Addresses) { Write-Host "  $Address" -ForegroundColor Green }
     }
-    Write-Host 'Zum Sprechen V gedrückt halten.'
+    if ($Mode -ne 'Preview') { Write-Host 'Zum Sprechen V gedrückt halten.' }
     $LaunchArgs = @(('"{0}"' -f $Project), $Destination, '-game', '-NoSteam', '-NoLiveCoding')
-    if ($Mode -ne 'Camera') { $LaunchArgs += "-port=$Port" }
+    if ($Mode -in 'Host','VR') { $LaunchArgs += "-port=$Port" }
+    if ($Mode -eq 'Preview') { $LaunchArgs += @('-WardCameraPreview','-windowed','-ResX=1280','-ResY=720') }
     if ($Mode -ne 'VR') { $LaunchArgs += @('-NoHMD', '-NoXR') }
     if ($DryRun) {
         Write-Host ('Testlauf ohne Start   "{0}" {1}' -f $Editor, ($LaunchArgs -join ' '))

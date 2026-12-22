@@ -15,6 +15,22 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
+namespace
+{
+    // Load only on the Rotunde path. Older maps continue to spawn native actors.
+    template<class T> UClass* RotundeClass(const TCHAR* Name)
+    {
+        const FString Path=FString::Printf(TEXT("/Game/Horror/Rotunde/Blueprints/%s.%s_C"),Name,Name);
+        if (UClass* Template=LoadClass<T>(nullptr,*Path))
+        {
+            UE_LOG(LogTemp,Display,TEXT("Rotunde Blueprint: %s"),*Template->GetName());
+            return Template;
+        }
+        UE_LOG(LogTemp,Warning,TEXT("Rotunde: %s fehlt, verwende die Basisklasse"),Name);
+        return T::StaticClass();
+    }
+}
+
 void UWardSubsystem::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
@@ -101,7 +117,9 @@ void UWardSubsystem::AttachPlayers()
         if (!IsValid(PC) || Attached.Contains(PC)) continue;
         FActorSpawnParameters Params;
         Params.Owner = PC;
-        World->SpawnActor<AWardPlayer>(Params);
+        UClass* PlayerClass=UGameplayStatics::GetCurrentLevelName(World,true)==RotundeMap ?
+            RotundeClass<AWardPlayer>(TEXT("BP_Spieler")) : AWardPlayer::StaticClass();
+        World->SpawnActor<AWardPlayer>(PlayerClass,Params);
     }
 }
 
@@ -110,11 +128,12 @@ void UWardSubsystem::BuildWard(UWorld& World, const FString& Map)
     // Use the actual door frame bounds. Imported pivots alternate between the two jambs.
     TArray<FVector> Frames;
     TArray<AActor*> Weapons;
-    auto Prop = [&World](EWardProp Type, FVector Position, float Yaw, FVector Lamp = FVector::ZeroVector,
+    UClass* PropClass=Map==RotundeMap ? RotundeClass<AWardProp>(TEXT("BP_Interaktion")) : AWardProp::StaticClass();
+    auto Prop = [&World,PropClass](EWardProp Type, FVector Position, float Yaw, FVector Lamp = FVector::ZeroVector,
                          bool bOn = false, float Width = 100.f)
     {
         FTransform Transform(FRotator(0,Yaw,0), Position);
-        auto* Item = World.SpawnActorDeferred<AWardProp>(AWardProp::StaticClass(), Transform,
+        auto* Item = World.SpawnActorDeferred<AWardProp>(PropClass, Transform,
             nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
         if (!Item) return;
         Item->Configure(Type,Lamp,Width,bOn);
@@ -164,7 +183,7 @@ void UWardSubsystem::BuildWard(UWorld& World, const FString& Map)
             for (TActorIterator<AStaticMeshActor> Part(&World);Part;++Part)
                 if (Part->ActorHasTag(TEXT("LiftDeparture")))
                 {
-                    World.SpawnActor<AWardLift>(Part->GetActorLocation(),Part->GetActorRotation());
+                    World.SpawnActor<AWardLift>(RotundeClass<AWardLift>(TEXT("BP_Aufzug")),Part->GetActorLocation(),Part->GetActorRotation());
                     break;
                 }
             if (GeneratorMarker)

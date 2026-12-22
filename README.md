@@ -4,7 +4,9 @@ Developed with Unreal Engine 5
 
 ## Rotunde · Klinik
 
-Im Unreal Content Browser **Levels → L_XR_Rotunde_EG** öffnen. Hier spielt ihr die Geschichte um Dr. Vess im EG, im 1. OG und im Keller. Der [Grundriss](Docs/Rotunde_EG.svg) und der [Team-Guide](TEAM_GUIDE.md) zeigen die Räume und wie ihr die einzelnen Bauteile im Editor ändert.
+[Rotunde-Editor.cmd](Rotunde-Editor.cmd) baut und öffnet **L_XR_Rotunde_EG** mit allen drei Etagen. Die zehn [Blueprints](Docs/Geschichte.md) findet ihr unter **Content → Horror → Rotunde → Blueprints**. Mit [Start-LAN.cmd](Start-LAN.cmd) → **4** könnt ihr die Leitstelle alleine testen.
+
+[Team-Kurzguide](TEAM_GUIDE.md) · [Grundriss EG](Docs/Rotunde_EG.svg) · [1. OG](Docs/Rotunde_OG.svg) · [Keller](Docs/Rotunde_KG.svg)
 
 ## Kirkbride-Klinik
 

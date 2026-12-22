@@ -2,7 +2,7 @@
 #include "WardInteraction.h"
 #include "WardLift.h"
 #include "WardRadio.h"
-#include "Camera/CameraActor.h"
+#include "WardCameraPawn.h"
 #include "ClinicLoop.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -46,13 +46,19 @@ void AWardPlayer::BeginPlay()
     if (HasAuthority() && bExploreOnly && GetNetMode()==NM_ListenServer)
         if (auto* PC=Cast<APlayerController>(GetOwner()))
             bMonitor=!PC->IsLocalController() && FCString::Atoi(GetWorld()->URL.GetOption(TEXT("WardCCTV="),TEXT("0")))==1;
+#if WITH_EDITOR
+    // Local map review from Start-LAN.cmd without a second PC or a connection.
+    if (bExploreOnly && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("WardCameraPreview")))
+        bMonitor=true;
+#endif
     if (!bMonitor) InitBatteries();
     if (bExploreOnly && !bMonitor && GetNetMode()!=NM_DedicatedServer)
     {
         for (int32 Index=1; Index<=6; ++Index)
         {
             const FString Path=FString::Printf(TEXT("/Game/Horror/Rotunde/Audio/S_Step%02d.S_Step%02d"),Index,Index);
-            StepSounds.Add(LoadObject<USoundWave>(nullptr,*Path));
+            StepSounds.Add(StepOverrides.IsValidIndex(Index-1) && StepOverrides[Index-1]
+                ? StepOverrides[Index-1].Get() : LoadObject<USoundWave>(nullptr,*Path));
         }
     }
     AHUD::OnHUDPostRender.AddUObject(this, &AWardPlayer::DrawHint);
@@ -60,7 +66,7 @@ void AWardPlayer::BeginPlay()
 
 void AWardPlayer::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if (Monitor.IsValid()) Monitor->Destroy();
+    if (HasAuthority() && Monitor.IsValid()) Monitor->Destroy();
     if (bLiftBlackout || LiftRevealStart>=0.) EndLiftBlackout();
     if (bEndLocked)
         if (auto* PC=Cast<APlayerController>(GetOwner()))
@@ -118,7 +124,7 @@ void AWardPlayer::SetSpeed(bool bRun)
 {
     if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
         if (ACharacter* Character = Cast<ACharacter>(PC->GetPawn()))
-            Character->GetCharacterMovement()->MaxWalkSpeed = bRun ? 580.f : 330.f;
+            Character->GetCharacterMovement()->MaxWalkSpeed = bRun ? WardRunSpeed : WardWalkSpeed;
 }
 
 void AWardPlayer::ServerSprint_Implementation(bool bPressed)
@@ -335,13 +341,13 @@ void AWardPlayer::UpdateFootsteps(APawn* Pawn,float DeltaSeconds)
     if (ShoeSampleTime<.055f) return;
     const float Distance=FVector::Dist2D(At,LastShoeLocation);
     const float Speed=Distance/ShoeSampleTime;
-    const bool Jump=ShoeSampleTime>.25f || Speed>810.f || FMath::Abs(At.Z-LastShoeLocation.Z)>65.;
+    const bool Jump=ShoeSampleTime>.25f || Speed>FMath::Max(810.f,1.35f*FMath::Max(WardRunSpeed,WardWalkSpeed)) || FMath::Abs(At.Z-LastShoeLocation.Z)>65.;
     LastShoeLocation=At;
     StillTime=Speed<26.f ? StillTime+ShoeSampleTime : StillTime;
     ShoeSampleTime=0.f;
     if (Jump) { bHaveShoeLocation=false; return; }
     if (Speed<26.f) return;
-    const float Stride=FMath::GetMappedRangeValueClamped(FVector2f(90.f,580.f),FVector2f(71.f,191.f),Speed);
+    const float Stride=FMath::GetMappedRangeValueClamped(FVector2f(90.f,WardRunSpeed),FVector2f(ShortStride,LongStride),Speed);
     if (StillTime>.18f) StepDistance=Stride*.61f;
     StillTime=0.f;
     StepDistance+=Distance;
@@ -352,11 +358,12 @@ void AWardPlayer::UpdateFootsteps(APawn* Pawn,float DeltaSeconds)
     if (Side==0) LastPair=(LastPair+FMath::RandRange(1,2))%3;
     USoundWave* Wave=StepSounds[2*LastPair+Side];
     if (!Wave) return;
-    const float Pace=FMath::Clamp((Speed-120.f)/460.f,0.f,1.f);
-    const float Gain=FMath::Lerp(.56f,.92f,Pace)*FMath::FRandRange(.93f,1.f);
+    const float Pace=FMath::Clamp((Speed-120.f)/FMath::Max(1.f,WardRunSpeed-120.f),0.f,1.f);
+    const float Gain=FMath::Lerp(WalkGain,RunGain,Pace)*FMath::FRandRange(.93f,1.f);
     const float Pitch=FMath::FRandRange(.953f,1.017f)+Pace*.053f;
     UAudioComponent* Sound=UGameplayStatics::SpawnSound2D(this,Wave,Gain,Pitch);
     ++Footfalls;
+    OnWardStep(Side!=0,Speed);
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(),TEXT("VessTest")))
         UE_LOG(LogTemp,Display,TEXT("Ward footfall %s speed=%.0f audio=%d"),*Wave->GetName(),Speed,int(Sound!=nullptr));
@@ -471,10 +478,6 @@ void AWardPlayer::ToggleOptics(EOptics Mode)
 
 void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
 {
-    constexpr float CoreCandela=19.f;
-    constexpr float SpillRatio=.115f;
-    const FVector DesktopOffset(36,17,-11.8);
-    const FRotator DesktopPose(7,-16,-9);
     if (!BeamLight)
     {
         // Both cones share a lens and aim. The diffuse rim fades sooner and
@@ -489,14 +492,14 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
             Cone->SetOuterConeAngle(Outer);
             Cone->SetInnerConeAngle(Inner);
             Cone->SetAttenuationRadius(Radius);
-            Cone->SetLightColor(FLinearColor(1.f,.92f,.77f));
+            Cone->SetLightColor(TorchColor);
             Cone->SetCastShadows(true);
             if (Parent) Cone->ShadowResolutionScale=.5f;
             Cone->RegisterComponent();
             return Cone;
         };
-        BeamLight=MakeCone(nullptr,CoreCandela,11.f,28.f,bExploreOnly ? 2250.f : 1900.f);
-        SpillLight=MakeCone(BeamLight,CoreCandela*SpillRatio,15.f,57.f,1150.f);
+        BeamLight=MakeCone(nullptr,CoreCandela,11.f,TorchCone,bExploreOnly ? TorchRange : 1900.f);
+        SpillLight=MakeCone(BeamLight,CoreCandela*SpillRatio,15.f,SpillCone,SpillRange);
         // Only this controller creates an IR illuminator. A broad, soft cone
         // covers the view and still respects walls in front of the camera.
         NightBeam=NewObject<USpotLightComponent>(this);
@@ -504,11 +507,11 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
         NightBeam->SetVisibility(false);
         NightBeam->SetUseInverseSquaredFalloff(false);
         NightBeam->SetIntensityUnits(ELightUnits::Unitless);
-        NightBeam->SetIntensity(1.12f);
+        NightBeam->SetIntensity(NightBrightness);
         NightBeam->SetLightFalloffExponent(2.25f);
         NightBeam->SetOuterConeAngle(65.f);
         NightBeam->SetInnerConeAngle(41.f);
-        NightBeam->SetAttenuationRadius(1900.f);
+        NightBeam->SetAttenuationRadius(NightRange);
         NightBeam->SetLightColor(FLinearColor(.46f,1.f,.49f));
         NightBeam->SetCastShadows(true);
         NightBeam->RegisterComponent();
@@ -519,11 +522,11 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
         FPostProcessSettings& Grade=NightGrade->Settings;
         Grade.bOverride_ColorSaturation=Grade.bOverride_ColorGain=true;
         Grade.ColorSaturation=FVector4(1.,1.,1.,0.);
-        Grade.ColorGain=FVector4(.43,1.,.49,1.);
+        Grade.ColorGain=FVector4(NightTint.R,NightTint.G,NightTint.B,1.);
         Grade.bOverride_VignetteIntensity=true;
-        Grade.VignetteIntensity=.76f;
+        Grade.VignetteIntensity=NightVignette;
         Grade.bOverride_FilmGrainIntensity=true;
-        Grade.FilmGrainIntensity=.26f;
+        Grade.FilmGrainIntensity=NightGrain;
         NightGrade->RegisterComponent();
         Torch=NewObject<UStaticMeshComponent>(this);
         Torch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -593,7 +596,7 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
         Torch->AttachToComponent(Parent,FAttachmentTransformRules::SnapToTargetNotIncludingScale);
         if (bTrackedPawn)
         {
-            Torch->SetRelativeLocationAndRotation(FVector::ZeroVector,FRotator::ZeroRotator);
+            Torch->SetRelativeLocationAndRotation(TrackedTorchOffset,TrackedTorchPose);
             BeamLight->SetRelativeRotation(FRotator::ZeroRotator);
         }
         else

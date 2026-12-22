@@ -16,25 +16,16 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "MotionControllerComponent.h"
-#include "Sound/SoundWave.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
-constexpr double ShakeTime=2.4;
-constexpr double FireTime=4.;
 void Visible(AActor* Item,bool Show,bool Solid=false)
 {
     if (!Item) return;
     Item->SetActorHiddenInGame(!Show);
     Item->SetActorEnableCollision(Show && Solid);
     if (auto* L=Cast<APointLight>(Item)) L->GetLightComponent()->SetVisibility(Show);
-}
-void StorySound(UWorld* W,const TCHAR* Cue,float Volume=.7f)
-{
-    if (W->GetNetMode()==NM_DedicatedServer) return;
-    const FString Path=FString::Printf(TEXT("/Game/Horror/%s"),Cue);
-    if (USoundWave* Audio=LoadObject<USoundWave>(nullptr,*Path))
-        UGameplayStatics::PlaySound2D(W,Audio,Volume);
 }
 bool ClearRay(UWorld* World,AActor* Ignore,FVector Start,FVector End)
 {
@@ -46,8 +37,8 @@ bool ClearRay(UWorld* World,AActor* Ignore,FVector Start,FVector End)
 bool UVessTremor::ModifyCamera(float DeltaTime,FMinimalViewInfo& InOutPOV)
 {
     const double T=GetWorld()->GetTimeSeconds()-Started;
-    if (T>=ShakeTime || T<0.) return false;
-    const double Amp=FMath::Square(1.-T/ShakeTime);
+    if (T>=Duration || T<0.) return false;
+    const double Amp=Strength*FMath::Square(1.-T/Duration);
     InOutPOV.Location.Z+=Amp*(3.4*FMath::Sin(48.*T)+1.2*FMath::Sin(83.*T));
     InOutPOV.Rotation.Roll+=Amp*1.6*FMath::Sin(27.*T);
     InOutPOV.Rotation.Pitch+=Amp*.72*FMath::Sin(51.*T);
@@ -57,6 +48,37 @@ bool UVessTremor::ModifyCamera(float DeltaTime,FMinimalViewInfo& InOutPOV)
 AVessStory::AVessStory()
 {
     bReplicates=true;
+    HelpMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Hilferuf.S_Hilferuf")));
+    HelpMusic.Gain=0.38f;
+    DollMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Lotte.S_Lotte")));
+    DollMusic.Gain=0.47f;
+    NurseMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Nachtwache.S_Nachtwache")));
+    NurseMusic.Gain=0.41f;
+    LetterMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Brief.S_Brief")));
+    LetterMusic.Gain=0.48f;
+    BookMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Vess.S_Vess")));
+    BookMusic.Gain=0.43f;
+    HuntMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Jagd.S_Jagd")));
+    HuntMusic.Gain=0.34f;
+    RideMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Fahrt.S_Fahrt")));
+    RideMusic.Gain=0.40f;
+    ReturnMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Rueckkehr.S_Rueckkehr")));
+    ReturnMusic.Gain=0.58f;
+    EndMusic.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/Musik/S_Heimweg.S_Heimweg")));
+    EndMusic.Gain=0.59f;
+    TremorSound.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/S_Quake.S_Quake")));
+    TremorSound.Gain=0.58f;
+    BurnSound.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/S_Burn.S_Burn")));
+    BurnSound.Gain=0.90f;
+    WhisperSound.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Audio/S_Whisper.S_Whisper")));
+    WhisperSound.Gain=0.47f;
+    BellSound.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/S_LiftDing.S_LiftDing")));
+    BellSound.Gain=0.70f;
+    ReleaseSound.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Audio/S_Release.S_Release")));
+    ReleaseSound.Gain=0.70f;
+    BlazeSound.Sound=TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Horror/Rotunde/Audio/S_Alarmbrand.S_Alarmbrand")));
+    BlazeSound.Gain=1.00f;
+    RetrySound.Gain=.70f;
     bAlwaysRelevant=true;
     PrimaryActorTick.bCanEverTick=true;
     PrimaryActorTick.TickGroup=TG_PostUpdateWork;
@@ -82,13 +104,35 @@ void AVessStory::Start(UWorld& World)
         return;
     }
 #endif
-    World.SpawnActor<AVessStory>();
+    if (World.GetNetMode()==NM_Client) return;
+    UClass* StoryClass=LoadClass<AVessStory>(nullptr,
+        TEXT("/Game/Horror/Rotunde/Blueprints/BP_Geschichte.BP_Geschichte_C"));
+    World.SpawnActor<AVessStory>(StoryClass ? StoryClass : AVessStory::StaticClass());
 }
 
 void AVessStory::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVessStory,Phase);
+    DOREPLIFETIME(AVessStory,RetryCount);
+    DOREPLIFETIME_CONDITION(AVessStory,ShakeTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,ShakeStrength,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,DollReturnTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,ReadTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,GazeDistance,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,MusicLeadTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,MusicVolume,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,HuntInterval,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,FireTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,EscapeTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,SpreadTimeScale,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,GrowthTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,FireLightScale,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,SmokeScale,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,HazeTime,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,RoarFade,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,RetryOffset,COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AVessStory,bRetryFade,COND_InitialOnly);
     DOREPLIFETIME(AVessStory,Since);
     DOREPLIFETIME(AVessStory,IgnitedAt);
     DOREPLIFETIME(AVessStory,Deadline);
@@ -109,6 +153,11 @@ double AVessStory::Now() const
     return GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 }
 
+double AVessStory::GetEscapeSecondsRemaining() const
+{
+    return Deadline>0. && Phase!=EVessStage::Outside ? FMath::Max(0.,Deadline-Now()) : 0.;
+}
+
 void AVessStory::BeginPlay()
 {
     Super::BeginPlay();
@@ -126,8 +175,7 @@ void AVessStory::BeginPlay()
     for (FName K:Keys)
         if (!Point(K)) { UE_LOG(LogTemp,Error,TEXT("Vess: missing %s"),*K.ToString()); return; }
     LoadScore();
-    if (GetNetMode()!=NM_DedicatedServer)
-        Roar=LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Rotunde/Audio/S_Alarmbrand.S_Alarmbrand"));
+    EscapeTime=FMath::Max(EscapeTime,FireTime+1.);
     Ready=true;
     Barrier=Point("WardBarrier")->GetActorTransform();
     BookScale=Point("VessBook")->GetActorScale3D();
@@ -198,6 +246,7 @@ void AVessStory::Reveal(float Age)
         }
     }
     Shown=Phase;
+    OnStageChanged(Phase);
     // Do not play old effects when joining a running session.
     if (Age>.95f) return;
     switch (Phase)
@@ -208,33 +257,39 @@ void AVessStory::Reveal(float Age)
     }
     if (Phase==EVessStage::Tremor)
     {
-        StorySound(GetWorld(),TEXT("Rotunde/Audio/S_Quake.S_Quake"),.58f);
-        if (auto* PC=GetWorld()->GetFirstPlayerController(); PC && PC->IsLocalController())
+        PlayEffect(TremorSound);
+        if (auto* PC=GetWorld()->GetFirstPlayerController(); PC && PC->IsLocalController() && PC->GetPawn() &&
+            !PC->GetPawn()->ActorHasTag("WardObserver") && ShakeStrength>0.)
         {
             if (PC->PlayerCameraManager && Cast<ACharacter>(PC->GetPawn()))
             {
                 auto* Mod=Cast<UVessTremor>(PC->PlayerCameraManager->AddNewCameraModifier(UVessTremor::StaticClass()));
-                if (Mod) Mod->Started=GetWorld()->GetTimeSeconds();
+                if (Mod)
+                {
+                    Mod->Started=GetWorld()->GetTimeSeconds()-Age;
+                    Mod->Duration=ShakeTime;
+                    Mod->Strength=ShakeStrength;
+                }
             }
-            else PC->PlayDynamicForceFeedback(.56f,1.3f,true,true,true,true,EDynamicForceFeedbackAction::Start);
+            else PC->PlayDynamicForceFeedback(float(FMath::Min(1.,.56*ShakeStrength)),float(ShakeTime*1.3/2.4),true,true,true,true,EDynamicForceFeedbackAction::Start);
         }
     }
-    if (Phase==EVessStage::Fire) StorySound(GetWorld(),TEXT("Rotunde/Audio/S_Burn.S_Burn"),.90f);
-    if (Phase==EVessStage::Power) StorySound(GetWorld(),TEXT("Audio/S_Whisper.S_Whisper"),.47f);
-    if (Phase==EVessStage::Lift) StorySound(GetWorld(),TEXT("Rotunde/Audio/S_LiftDing.S_LiftDing"));
-    if (Phase==EVessStage::Released) StorySound(GetWorld(),TEXT("Audio/S_Release.S_Release"));
+    if (Phase==EVessStage::Fire) PlayEffect(BurnSound);
+    if (Phase==EVessStage::Power) PlayEffect(WhisperSound);
+    if (Phase==EVessStage::Lift) PlayEffect(BellSound);
+    if (Phase==EVessStage::Released) PlayEffect(ReleaseSound);
 
 }
 
 bool AVessStory::LookingAtWords(APlayerController* PC,const AActor* Words) const
 {
-    if (!PC || !PC->GetPawn() || PC->GetPawn()->IsHidden() || !Words || Words->IsHidden()) return false;
+    if (!PC || !PC->GetPawn() || PC->GetPawn()->ActorHasTag("WardObserver") || PC->GetPawn()->IsHidden() || !Words || Words->IsHidden()) return false;
     FVector Eyes;
     FRotator Look;
     PC->GetPlayerViewPoint(Eyes,Look);
     const FVector Ink=Words->GetActorLocation();
     const FVector Delta=Ink-Eyes;
-    return Delta.SizeSquared()<=FMath::Square(475.) && Delta.GetSafeNormal().Dot(Look.Vector())>=.897 &&
+    return Delta.SizeSquared()<=FMath::Square(GazeDistance) && Delta.GetSafeNormal().Dot(Look.Vector())>=.897 &&
         ClearRay(GetWorld(),PC->GetPawn(),Eyes,Ink);
 }
 
@@ -250,7 +305,7 @@ void AVessStory::CheckReading()
             continue;
         }
         const double StartTime=Reading.FindOrAdd(PC,Now());
-        if (Now()-StartTime>1.05)
+        if (Now()-StartTime>ReadTime)
         {
             Advance(Phase==EVessStage::Nurse ? EVessStage::Power : EVessStage::Lift);
             return;
@@ -260,7 +315,7 @@ void AVessStory::CheckReading()
 
 bool AVessStory::TryAction(APlayerController* PC,FVector Origin,FVector Aim,bool bOtherTarget,bool bExecute)
 {
-    if (!Ready || !PC || !PC->GetPawn() || PC->GetPawn()->IsHidden()) return false;
+    if (!Ready || !PC || !PC->GetPawn() || PC->GetPawn()->ActorHasTag("WardObserver") || PC->GetPawn()->IsHidden()) return false;
     APawn* P=PC->GetPawn();
     FVector Eyes;
     FRotator Look;
@@ -304,7 +359,7 @@ bool AVessStory::TryAction(APlayerController* PC,FVector Origin,FVector Aim,bool
 void AVessStory::UpdateDoll(float DeltaSeconds)
 {
     AActor* Toy=Point("RagDoll");
-    if (Holder && Holder->IsPlayerControlled())
+    if (Holder && !Holder->ActorHasTag("WardObserver") && Holder->IsPlayerControlled())
     {
         if (auto* PC=Cast<APlayerController>(Holder->GetController()))
         {
@@ -365,7 +420,7 @@ void AVessStory::UpdateDoll(float DeltaSeconds)
         if (Now()-ThrownAt>3.5 || ToyAt.Z< -65.) { ToyAt=Home; bAirborne=false; }
     }
     if (HasAuthority() && !Holder && !bAirborne && !ToyAt.Equals(Home) &&
-        Phase==EVessStage::Doll && Now()-ThrownAt>24.) ToyAt=Home;
+        Phase==EVessStage::Doll && Now()-ThrownAt>DollReturnTime) ToyAt=Home;
     Toy->SetActorLocationAndRotation(ToyAt,FRotator(0,-4,bAirborne ? 19.*FMath::Sin(11.*Now()):0.));
     Toy->SetActorScale3D(FVector(ToyAt.Equals(Home,1.)?1.24:.84));
 }
@@ -396,7 +451,7 @@ void AVessStory::Tick(float DeltaSeconds)
             if (AActor* A=Flames[I].Get())
                 A->SetActorScale3D(FVector(.82,.94,2.1+.63*FMath::Sin(Age*12.+I*1.78)+.28*FMath::Sin(Age*18.+I))*Amplitude);
         if (auto* L=Cast<APointLight>(Point("FireGlow")))
-            L->GetLightComponent()->SetIntensity(Amplitude*(8.4+3.1*FMath::Sin(Age*22.)));
+            L->GetLightComponent()->SetIntensity(FireLightScale*Amplitude*(8.4+3.1*FMath::Sin(Age*22.)));
         if (HasAuthority() && Age>=FireTime) Advance(EVessStage::Released);
     }
     if (!HasAuthority()) return;
@@ -409,7 +464,7 @@ void AVessStory::Tick(float DeltaSeconds)
         for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
         {
             APawn* P=It->IsValid() ? It->Get()->GetPawn():nullptr;
-            if (!P || P->IsHidden()) continue;
+            if (!P || P->ActorHasTag("WardObserver") || P->IsHidden()) continue;
             const bool Standing=Cast<ACharacter>(P)!=nullptr;
             const double Height=P->GetActorLocation().Z-(Standing?96.:0.);
             if (Height>218. || Height< -140.)

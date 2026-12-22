@@ -8,10 +8,11 @@ class UAudioComponent;
 class UPointLightComponent;
 class UPoseableMeshComponent;
 class USkeletalMesh;
+class USoundWave;
 class UStaticMeshComponent;
 
 /** Feet-origin apparition. Only the server senses players and moves the root. */
-UCLASS()
+UCLASS(Blueprintable)
 class PILLARENCOUNTER_API AAsylumGhost : public AActor
 {
     GENERATED_BODY()
@@ -22,8 +23,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-    UFUNCTION(BlueprintPure, Category="Asylum")
+    UFUNCTION(BlueprintPure, Category="Geist", meta=(DisplayName="Jagt der Geist?"))
     bool IsHunting() const { return bHunting; }
+    UFUNCTION(BlueprintPure, Category="Geist", meta=(DisplayName="Ist der Geist anwesend?"))
     bool IsPresent() const { return bPresent; }
     void SetPresent(bool bShow);
 
@@ -34,22 +36,47 @@ public:
     static AAsylumGhost* PreviewRotunde(UWorld& World, bool bShow);
 #endif
 
-    // Seconds. Kept in Class Defaults for a designer's derived blueprint.
-    UPROPERTY(EditAnywhere, Category="Rotunde|Encounters", meta=(ClampMin="5.0"))
-    FVector2D QuietSeconds = FVector2D(31.,55.);
-    UPROPERTY(EditAnywhere, Category="Rotunde|Encounters", meta=(ClampMin="5.0"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Erste Begegnung", ToolTip="Früheste und späteste Suche nach einem sicheren Startort nach Levelbeginn. X und Y in Sekunden.", ClampMin="5", ClampMax="3600"))
     FVector2D FirstSeconds = FVector2D(18.,33.);
-    UPROPERTY(EditAnywhere, Category="Rotunde|Encounters", meta=(ClampMin="0.5"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Pause", ToolTip="Zufällige Pause nach dem Verschwinden. X und Y in Sekunden.", ClampMin="5", ClampMax="3600"))
+    FVector2D QuietSeconds = FVector2D(31.,55.);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Dauer der Begegnung", ToolTip="Zeitlimit jeder Begegnung. X und Y in Sekunden. Bei Sichtverlust kann der Geist früher gehen.", ClampMin="5", ClampMax="600"))
+    FVector2D EncounterSeconds = FVector2D(18.,26.);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Vorsprung", ToolTip="Zeit in Sekunden, in der sich der Geist nähert und noch niemanden fangen kann.", ClampMin="0.5", ClampMax="12"))
     float WarningSeconds = 1.8f;
-    // Peak chase speeds in cm/s. Leave room to escape at a sprint (580 cm/s).
-    UPROPERTY(EditAnywhere, Category="Rotunde|Encounters", meta=(ClampMin="1.0",ClampMax="575.0"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Annäherung", ToolTip="Tempo vor dem Angriff und bei der Patrouille in cm/s.", ClampMin="25", ClampMax="400"))
+    float ApproachSpeed = 175.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Jagdtempo Wraith", ToolTip="Höchsttempo in cm/s. Der Spieler sprintet mit 580 cm/s.", ClampMin="1", ClampMax="575"))
     float WraithSpeed = 552.f;
-    UPROPERTY(EditAnywhere, Category="Rotunde|Encounters", meta=(ClampMin="1.0",ClampMax="575.0"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Jagdtempo Mourner", ToolTip="Höchsttempo in cm/s. Der Spieler sprintet mit 580 cm/s.", ClampMin="1", ClampMax="575"))
     float MournerSpeed = 505.f;
-    UPROPERTY(EditAnywhere, Category="Rotunde|Motion", meta=(ClampMin="0.0",ClampMax="1.5"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Sichtweite", ToolTip="Multiplikator der Sichtweite von 13,5 bzw. 15,5 Metern. Sprintende sind weiter sichtbar.", ClampMin="0.35", ClampMax="2"))
+    float DetectionScale = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Begegnung", meta=(DisplayName="Greifweite", ToolTip="Abstand zum Fangen in Zentimetern bei freiem Weg.", ClampMin="35", ClampMax="180"))
+    float CatchDistance = 83.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Armbewegung", ToolTip="Stärke des Greifens während der Jagd.", ClampMin="0", ClampMax="1.5"))
     float ReachStrength = 1.f;
-    UPROPERTY(EditAnywhere, Category="Rotunde|Motion", meta=(ClampMin="0.0",ClampMax="1.5"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Stoff und Haare", ToolTip="Stärke des Nachschwingens von Kleid und Haaren.", ClampMin="0", ClampMax="1.5"))
     float ClothStrength = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Leuchtstärke", ToolTip="Multiplikator für den flackernden Lichtschein. 0 schaltet ihn ab.", ClampMin="0", ClampMax="10"))
+    float AuraStrength = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Lautstärke", ToolTip="Lautstärke der Annäherung. 0 schaltet das Geräusch ab.", ClampMin="0", ClampMax="2"))
+    float ApproachVolume = .78f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Lichtfarbe", ToolTip="Farbe der Aura um die animierten Patienten."))
+    FLinearColor AuraTint = FLinearColor(.61f,.77f,.76f);
+    UPROPERTY(EditAnywhere, EditFixedSize, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Patientenmodelle", ToolTip="0 für Wraith, 1 für Mourner. Nur mit passendem Patientenskelett. Leere Plätze laden die Standardmodelle."))
+    TArray<TObjectPtr<USkeletalMesh>> Variants;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Geist|Darstellung", meta=(DisplayName="Annäherungsgeräusche", ToolTip="Je ein Geräusch pro Variante. Ein einzelner Eintrag gilt für beide. Leer lädt die bisherigen Aufnahmen."))
+    TArray<TObjectPtr<USoundWave>> ApproachSounds;
+
+    UFUNCTION(BlueprintImplementableEvent, Category="Geist", meta=(DisplayName="Geist erschienen oder verschwunden", ToolTip="Server. Variante 0 bezeichnet Wraith, 1 bezeichnet Mourner."))
+    void OnGhostPresenceChanged(bool bVisible, int32 Variant);
+
+    UFUNCTION(BlueprintImplementableEvent, Category="Geist", meta=(DisplayName="Jagd begonnen oder beendet", ToolTip="Server. Reagiert auf Sichtkontakt und Sichtverlust."))
+    void OnGhostHuntChanged(bool bChasing);
+
+    UFUNCTION(BlueprintImplementableEvent, Category="Geist", meta=(DisplayName="Spieler gefangen", ToolTip="Server. Der Geist hat einen Spieler erwischt."))
+    void OnGhostCaught(APawn* CaughtPawn);
 
 private:
     virtual void BeginPlay() override;
@@ -62,7 +89,6 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UAudioComponent> Whisper;
-    UPROPERTY(Transient) TArray<TObjectPtr<class USoundWave>> ApproachSounds;
 
     UPROPERTY(ReplicatedUsing=UpdateAppearance)
     uint8 GhostType = 0;
@@ -94,11 +120,11 @@ private:
     double NextStop = 0;
     double NextWhisper = 0;
     bool bWasHunting = false;
+    bool bReportedHunt = false;
+    void ReportHunt();
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UPoseableMeshComponent> Patient;
-    UPROPERTY(EditAnywhere, Category="Rotunde|Motion")
-    TArray<TObjectPtr<USkeletalMesh>> Variants;
     TArray<FTransform> BindPose;
     TArray<FQuat> ParentBasis;
     float MirrorSign=1.f;

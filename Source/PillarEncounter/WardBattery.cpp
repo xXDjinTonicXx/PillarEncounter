@@ -11,7 +11,6 @@
 
 namespace
 {
-constexpr double PickupReach=115.;
 const FName TorchPack(TEXT("BatteryTorch"));
 const FName CameraPack(TEXT("BatteryCamera"));
 }
@@ -35,13 +34,13 @@ void AWardPlayer::InitBatteries()
                 Batteries.CameraFull=FMath::Clamp(Seconds,1.f,3600.f);
         }
     }
-    Batteries.LampRemaining=Batteries.LampFull;
+    Batteries.ApplyOverrides(TorchBatterySeconds,NightBatterySeconds);
     CameraRemaining=Batteries.CameraFull;
 }
 
 void AWardPlayer::BatteryNotice(const FString& Text)
 {
-    Batteries.NoticeUntil=GetWorld()->GetTimeSeconds()+2.1;
+    Batteries.NoticeUntil=GetWorld()->GetTimeSeconds()+BatteryNoticeSeconds;
     Batteries.Notice=Text;
 }
 
@@ -55,7 +54,7 @@ AActor* AWardPlayer::FindBattery(const FVector& Eye,const FVector& Origin,const 
         AActor* Item=Ref.Get();
         if (!Item || Item->IsHidden()) continue;
         const FVector Delta=Item->GetActorLocation()-Eye;
-        if (Delta.SizeSquared2D()>PickupReach*PickupReach || FMath::Abs(Delta.Z)>230.) continue;
+        if (Delta.SizeSquared2D()>FMath::Square(BatteryReach) || FMath::Abs(Delta.Z)>230.) continue;
         FVector Center,Extent;
         Item->GetActorBounds(false,Center,Extent);
         const FVector ToPack=Center-Origin;
@@ -125,8 +124,11 @@ bool AWardPlayer::UseBattery(bool bSwap,bool bSound)
         Batteries.Target.Reset();
     }
     if (bSound)
+    {
         if (auto* Click=LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Audio/S_TorchClick.S_TorchClick")))
             UGameplayStatics::PlaySound2D(this,Click,.31f,bSwap ? 1.05f : 1.3f);
+        OnWardBatteryUsed(Camera,bSwap);
+    }
     return true;
 }
 
@@ -142,6 +144,7 @@ void AWardPlayer::DrainBattery(double Seconds)
     Batteries.SelectedCamera=Camera;
     if (Batteries.LampRemaining<=0. && CameraRemaining<=0.) BatteryNotice(TEXT("NOTLICHT"));
     else BatteryNotice(Camera ? TEXT("KAMERA   LEER") : TEXT("LAMPE   LEER"));
+    OnWardBatteryEmpty(Camera);
 }
 
 void AWardPlayer::UpdateEmergencyLed(bool bEquipped,const FVector& Eye,const FRotator& View)
@@ -159,7 +162,7 @@ void AWardPlayer::UpdateEmergencyLed(bool bEquipped,const FVector& Eye,const FRo
         EmergencyLed->SetMobility(EComponentMobility::Movable);
         EmergencyLed->SetUseInverseSquaredFalloff(false);
         EmergencyLed->SetIntensityUnits(ELightUnits::Unitless);
-        EmergencyLed->SetIntensity(.17f);
+        EmergencyLed->SetIntensity(EmergencyBrightness);
         EmergencyLed->SetLightFalloffExponent(1.6f);
         EmergencyLed->SetOuterConeAngle(42.f);
         EmergencyLed->SetInnerConeAngle(13.f);
@@ -284,8 +287,8 @@ bool AWardPlayer::TestBatteries()
             Batteries.Pickups.Add(Ref);
             const FVector Pivot=Pack->GetActorLocation();
             const FVector Front=-Pack->GetActorRightVector();
-            const FVector Far=Pivot+Front*(PickupReach+40.)+FVector(0,0,90);
-            const FVector Near=Pivot+Front*75.+FVector(0,0,90);
+            const FVector Far=Pivot+Front*(BatteryReach+40.)+FVector(0,0,90);
+            const FVector Near=Pivot+Front*FMath::Min(75.f,BatteryReach*.9f)+FVector(0,0,90);
             if (FindBattery(Far,Far,(Pivot-Far).GetSafeNormal()) || FindBattery(Near,Near,(Near-Pivot).GetSafeNormal())) return false;
             Batteries.Target=FindBattery(Near,Near,(Pivot-Near).GetSafeNormal());
             if (!Batteries.Target.IsValid()) continue;

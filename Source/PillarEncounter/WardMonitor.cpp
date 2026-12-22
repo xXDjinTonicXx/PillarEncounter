@@ -1,7 +1,7 @@
 #include "WardInteraction.h"
 #include "WardRadio.h"
 #include "VessStory.h"
-#include "Camera/CameraActor.h"
+#include "WardCameraPawn.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SpotLightComponent.h"
@@ -12,104 +12,60 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 
 // Only the joining PC owns this view. The camera and its IR illuminator
 // never replicate back into the runner's dark ward.
 void AWardPlayer::Observe(APlayerController* PC)
 {
-    if (HasAuthority())
+    if (HasAuthority() && !Cast<AWardCameraPawn>(PC->GetPawn()))
     {
-        if (APawn* Extra=PC->GetPawn())
+        // The existing controller Blueprint can finish its asynchronous spawn
+        // after login. Replace only this role's extra walking pawn.
+        APawn* Extra=PC->GetPawn();
+        if (!Monitor.IsValid())
         {
-            UE_LOG(LogTemp,Display,TEXT("Ward monitor: releasing %s"),*Extra->GetName());
-            PC->UnPossess();
-            Extra->Destroy();
+            UClass* CameraClass=LoadClass<AWardCameraPawn>(nullptr,
+                TEXT("/Game/Horror/Rotunde/Blueprints/BP_CameraPawn.BP_CameraPawn_C"));
+            FActorSpawnParameters Params;
+            Params.Owner=PC;
+            Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            Monitor=GetWorld()->SpawnActor<AWardCameraPawn>(CameraClass ? CameraClass : AWardCameraPawn::StaticClass(),Params);
         }
-        return;
+        if (!Monitor.IsValid()) return;
+        PC->Possess(Monitor.Get());
+        if (PC->GetPawn()==Monitor.Get() && IsValid(Extra)) Extra->Destroy();
     }
     if (!PC->IsLocalController()) return;
-    if (!Monitor.IsValid())
+    auto* Active=Cast<AWardCameraPawn>(PC->GetPawn());
+    if (!Active) return;
+    if (!bViewInitialized || Monitor.Get()!=Active)
     {
-        Stations.Reset();
-        for (TActorIterator<AActor> It(GetWorld());It;++It)
-        {
-            if (!It->ActorHasTag("WardMonitor")) continue;
-            FStation& FeedPoint=Stations.AddDefaulted_GetRef();
-            FeedPoint.Pose=It->GetActorTransform();
-            for (const FName& Tag:It->Tags)
-            {
-                FString Name=Tag.ToString();
-                if (Name.RemoveFromStart(TEXT("Index="))) FeedPoint.Index=FCString::Atoi(*Name);
-                if (Name.RemoveFromStart(TEXT("Room="))) FeedPoint.Room=Name.ToUpper();
-            }
-        }
-        if (Stations.IsEmpty()) return;
-        Stations.Sort([](const FStation& A,const FStation& B){return A.Index<B.Index;});
+        bViewInitialized=true;
+        Monitor=Active;
         PC->bAutoManageActiveCameraTarget=false;
-        Monitor=GetWorld()->SpawnActor<ACameraActor>();
-        if (!Monitor.IsValid()) return;
-        UCameraComponent* Lens=Monitor->GetCameraComponent();
-        Lens->SetFieldOfView(90.f);
-        Lens->bConstrainAspectRatio=false;
-        FPostProcessSettings& Grade=Lens->PostProcessSettings;
-        Grade.bOverride_ColorSaturation=Grade.bOverride_ColorGain=true;
-        Grade.bOverride_VignetteIntensity=Grade.bOverride_FilmGrainIntensity=true;
-        Grade.ColorSaturation=FVector4(.18,.18,.18,1.);
-        Grade.ColorGain=FVector4(.73,1.15,.91,1.);
-        Grade.VignetteIntensity=.57f;
-        Grade.FilmGrainIntensity=.36f;
-        auto* IR=NewObject<USpotLightComponent>(Monitor.Get());
-        IR->SetupAttachment(Lens);
-        IR->SetRelativeLocation(FVector(17,0,0));
-        IR->SetLightColor(FLinearColor(.61f,1.f,.72f));
-        IR->SetIntensityUnits(ELightUnits::Candelas);
-        IR->SetIntensity(125.f);
-        IR->SetAttenuationRadius(2360.f);
-        IR->SetInnerConeAngle(28.f);
-        IR->SetOuterConeAngle(56.f);
-        IR->SetCastShadows(true);
-        IR->RegisterComponent();
-        SelectFeed(0);
         PC->SetInputMode(FInputModeGameOnly());
         PC->bShowMouseCursor=false;
-        UE_LOG(LogTemp,Display,TEXT("Ward monitor: %d stations"),Stations.Num());
+        Active->RefreshCameras();
     }
-    if (PC->GetViewTarget()!=Monitor.Get()) PC->SetViewTarget(Monitor.Get());
+    if (PC->GetViewTarget()!=Active) PC->SetViewTarget(Active);
     if (auto* Plot=AVessStory::Find(GetWorld()); Plot && Plot->Stage()==EVessStage::Outside)
     {
-        if (!bExteriorFeed)
+        if (!Active->bExteriorFeed)
         {
-            bExteriorFeed=true;
-            const FTransform Entrance=Plot->EntrancePose();
-            const FVector Out=-Entrance.GetUnitAxis(EAxis::X);
-            const FVector Tower=Entrance.GetLocation()+Out*1430.+FVector(0,0,350.);
-            Monitor->SetActorLocationAndRotation(Tower,
-                (Entrance.GetLocation()+FVector(0,0,461)-Tower).Rotation());
-            Monitor->FindComponentByClass<USpotLightComponent>()->SetVisibility(false);
-            Monitor->GetCameraComponent()->PostProcessBlendWeight=0.f;
+            Active->ShowExterior(Plot->EntrancePose());
             PC->PlayerCameraManager->SetGameCameraCutThisFrame();
-            ChangedFeed=GetWorld()->GetTimeSeconds();
             Plot->PlayEpilogue();
         }
         else if (Plot->HasEndTitle() && !EndTitle) ShowEndTitle(PC);
-        return;
     }
-    if (PC->WasInputKeyJustPressed(EKeys::E) || PC->WasInputKeyJustPressed(EKeys::Right) ||
-        PC->WasInputKeyJustPressed(EKeys::MouseScrollUp)) SelectFeed(Feed+1);
-    else if (PC->WasInputKeyJustPressed(EKeys::Q) || PC->WasInputKeyJustPressed(EKeys::Left) ||
-        PC->WasInputKeyJustPressed(EKeys::MouseScrollDown)) SelectFeed(Feed-1);
-}
-
-void AWardPlayer::SelectFeed(int32 Index)
-{
-    if (Stations.IsEmpty() || !Monitor.IsValid()) return;
-    Feed=(Index+Stations.Num())%Stations.Num();
-    const auto& Point=Stations[Feed];
-    Monitor->SetActorLocationAndRotation(Point.Pose.GetLocation(),Point.Pose.GetRotation());
-    ChangedFeed=GetWorld()->GetTimeSeconds();
-    if (auto* PC=Cast<APlayerController>(GetOwner()); PC && PC->PlayerCameraManager)
-        PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+    // Old levels without the Blueprint still have basic controls.
+    if (Active->GetClass()==AWardCameraPawn::StaticClass())
+    {
+        if (PC->WasInputKeyJustPressed(EKeys::E)) Active->NextCamera();
+        if (PC->WasInputKeyJustPressed(EKeys::Q)) Active->PreviousCamera();
+    }
 }
 
 void AWardPlayer::MonitorHUD(AHUD* HUD,float W,float H)
@@ -117,7 +73,10 @@ void AWardPlayer::MonitorHUD(AHUD* HUD,float W,float H)
     if (!GEngine || W<1 || H<1 || EndTitle) return;
     const float S=FMath::Clamp(W/1360.f,.52f,1.65f);
     const float Pad=25.f*S;
-    const FLinearColor Phosphor(.55f,1.f,.74f), Pale(.8f,.93f,.87f);
+    if (!Monitor.IsValid()) return;
+    const auto& Stations=Monitor->Stations;
+    const int32 Feed=Monitor->Feed;
+    const FLinearColor Phosphor=Monitor->Phosphor, Pale(.8f,.93f,.87f);
     const FLinearColor Black(.003f,.009f,.007f,.87f);
     auto Text=[&](const FString& T,float X,float Y,FLinearColor C,float Factor=1.f)
     {
@@ -128,10 +87,12 @@ void AWardPlayer::MonitorHUD(AHUD* HUD,float W,float H)
         Text(TEXT("KEIN SIGNAL"),Pad,Pad,Pale);
         return;
     }
-    const double Age=GetWorld()->GetTimeSeconds()-ChangedFeed;
-    if (Age<.12) HUD->DrawRect(FLinearColor(.005f,.03f,.017f,1.f-float(Age/.12)),0,0,W,H);
-    if (bExteriorFeed) return;
-    for (float Y=0;Y<H;Y+=5.f) HUD->DrawRect(FLinearColor(0,0,0,.065f),0,Y,W,1.f);
+    const double Age=GetWorld()->GetTimeSeconds()-Monitor->ChangedFeed;
+    const double Fade=Monitor->FadeDuration;
+    if (Age<Fade && Fade>0.) HUD->DrawRect(FLinearColor(.005f,.03f,.017f,1.f-float(Age/Fade)),0,0,W,H);
+    if (Monitor->bExteriorFeed) return;
+    if (Monitor->Scanlines>0.f)
+        for (float Y=0;Y<H;Y+=5.f) HUD->DrawRect(FLinearColor(0,0,0,Monitor->Scanlines),0,Y,W,1.f);
     HUD->DrawRect(Black,Pad,Pad,332*S,45*S);
     HUD->DrawRect(Phosphor,Pad,Pad,3*S,45*S);
     const auto& Station=Stations[Feed];
@@ -142,8 +103,13 @@ void AWardPlayer::MonitorHUD(AHUD* HUD,float W,float H)
     HUD->DrawRect(FLinearColor(.92f,.057f,.032f),W-Pad-161*S,Pad+18*S,9*S,9*S);
     Text(FString::Printf(TEXT("REC   %02d:%02d:%02d"),T/3600,(T/60)%60,T%60),W-Pad-142*S,Pad+14*S,Pale);
     HUD->DrawRect(Black,Pad,H-Pad-40*S,335*S,40*S);
-    Text(FString::Printf(TEXT("[Q]    %02d / %02d    [E]      KAMERA WECHSELN"),Feed+1,Stations.Num()),
+    Text(FString::Printf(TEXT("%02d / %02d      %s"),Feed+1,Stations.Num(),*Monitor->KeyHint),
         Pad+13*S,H-Pad-28*S,Pale);
+    if (GetNetMode()==NM_Standalone)
+    {
+        Text(TEXT("VORSCHAU"),W-Pad-118*S,H-Pad-28*S,Pale);
+        return;
+    }
     const TCHAR* State=Radio->IsTransmitting()?TEXT("FUNK    SENDEN"):
         Radio->IsPartnerSpeaking()?TEXT("FUNK    EMPFANG"):TEXT("[V]    SPRECHEN");
     HUD->DrawRect(Black,W-Pad-178*S,H-Pad-40*S,178*S,40*S);
@@ -161,7 +127,7 @@ void AWardPlayer::CheckCoop(APlayerController* PC)
         UE_LOG(LogTemp,Display,TEXT("WardCoop %s %s"),Ok?TEXT("PASS"):TEXT("FAIL"),HasAuthority()?TEXT("runner"):TEXT("monitor"));
         FPlatformMisc::RequestExit(false);
     };
-    if (Clock>(HasAuthority()?72.:34.)) { Finish(false);return; }
+    if (Clock>(HasAuthority()?85.:50.)) { Finish(false);return; }
     if (!Radio->HasPartner() && CoopStarted<0.) return;
     if (CoopStarted<0.) CoopStarted=Clock;
     const double Age=Clock-CoopStarted;
@@ -182,22 +148,26 @@ void AWardPlayer::CheckCoop(APlayerController* PC)
             UE_LOG(LogTemp,Display,TEXT("WardCoop server gate open=%d"),int(Gate->IsActive()));
             CheckedFeed=1;
         }
-        if (Age>16. && CheckedFeed==1 && Gate->IsActive())
+        if (Age>24. && CheckedFeed==1 && Gate->IsActive())
         {
             AVessStory::Find(GetWorld())->PreviewFinale();
             PC->SetControlRotation(FRotator(0,90,0));
             CheckedFeed=2;
         }
-        if (CheckedFeed==2 && Age<20. && PC->GetPawn()) PC->GetPawn()->AddMovementInput(FVector::RightVector);
-        if (Age>21. && CheckedFeed==2)
+        if (CheckedFeed==2 && Age<28. && PC->GetPawn()) PC->GetPawn()->AddMovementInput(FVector::RightVector);
+        if (Age>29. && CheckedFeed==2)
         {
             PC->SetControlRotation(FRotator(10,-90,0));
             CheckedFeed=3;
         }
-        if (Age>29.) Finish(CheckedFeed==3 && EndTitle && AVessStory::Find(GetWorld())->HasEndTitle());
+        if (Age>37.) Finish(CheckedFeed==3 && EndTitle && AVessStory::Find(GetWorld())->HasEndTitle());
         return;
     }
-    if (!bMonitor || !Monitor.IsValid() || Stations.Num()<2) return;
+    if (!bMonitor || !Monitor.IsValid() || Monitor->Stations.Num()<2) return;
+    const auto& Stations=Monitor->Stations;
+    int32& Feed=Monitor->Feed;
+    double& ChangedFeed=Monitor->ChangedFeed;
+    const bool bExteriorFeed=Monitor->bExteriorFeed;
     if (CheckedFeed<0)
     {
         if (Age<6. || !Gate->IsActive()) return;
@@ -206,7 +176,7 @@ void AWardPlayer::CheckCoop(APlayerController* PC)
             if (It->IsA<ACharacter>() && !It->IsHidden() && It->GetPlayerState()) Runner=*It;
         if (!Runner) return;
         UE_LOG(LogTemp,Display,TEXT("WardCoop monitor sees %s and open gate, own pawn=%d"),*Runner->GetName(),int(PC->GetPawn()!=nullptr));
-        if (PC->GetPawn()!=nullptr || PC->GetViewTarget()!=Monitor.Get()) { Finish(false);return; }
+        if (PC->GetPawn()!=Monitor.Get() || PC->GetViewTarget()!=Monitor.Get() || Monitor->GetClass()->GetFName()!="BP_CameraPawn_C") { Finish(false);return; }
         CheckedFeed=0;
         ChangedFeed=Clock;
     }
@@ -233,16 +203,33 @@ void AWardPlayer::CheckCoop(APlayerController* PC)
         if (CheckedFeed==Stations.Num()+4 && Clock-ChangedFeed>.4) Finish(true);
         return;
     }
+    // Send real player input through the pawn's Blueprint, including wraparound.
+    auto Press=[&](FKey Key)
+    {
+        const auto Device=FInputDeviceId::CreateFromInternalId(0);
+        PC->InputKey(FInputKeyEventArgs(nullptr,Device,Key,IE_Pressed,1.f,false,FPlatformTime::Cycles64()));
+        PC->InputKey(FInputKeyEventArgs(nullptr,Device,Key,IE_Released,0.f,false,FPlatformTime::Cycles64()));
+        // Input takes effect next frame. Leave this frame's image visible until then.
+    };
     if (CheckedFeed==Stations.Num())
     {
-        SelectFeed(-1);
-        const bool Reverse=Feed==Stations.Num()-1;
-        SelectFeed(Feed+1);
-        if (!Reverse || Feed!=0 || PC->GetViewTarget()!=Monitor.Get()) Finish(false);
+        // Cross the boundary in both directions. Check each press on a later
+        // frame so that a dropped or double binding cannot pass unnoticed.
+        const FKey Keys[]={EKeys::E,EKeys::Q,EKeys::Right,EKeys::Left,EKeys::MouseScrollUp,EKeys::MouseScrollDown,EKeys::E};
+        const int32 Expected=TestKeyStep%2==0 ? Stations.Num()-1 : 0;
+        if (bExteriorFeed || Feed!=Expected || PC->GetViewTarget()!=Monitor.Get())
+        {
+            UE_LOG(LogTemp,Error,TEXT("WardCoop step %d expected %d got %d outside=%d age=%.2f"),TestKeyStep,Expected,Feed,int(bExteriorFeed),Age);
+            Finish(false);
+            return;
+        }
+        if (TestKeyStep<UE_ARRAY_COUNT(Keys)) { Press(Keys[TestKeyStep++]); return; }
+        UE_LOG(LogTemp,Display,TEXT("WardCoop all six Blueprint inputs and wraparound OK"));
         ++CheckedFeed;
         return;
     }
-    if (CheckedFeed!=Feed) { SelectFeed(CheckedFeed);return; }
+    if (CheckedFeed!=Feed && CheckedFeed==0) { Monitor->SelectFeed(0); return; }
+    if (CheckedFeed!=Feed || bExteriorFeed) { Finish(false);return; }
     const auto& Point=Stations[Feed];
     if (FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(),Point.Pose.GetLocation())>5.)
     {
@@ -252,5 +239,7 @@ void AWardPlayer::CheckCoop(APlayerController* PC)
     FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Rotunde_Kamera%02d"),Point.Index),false,false);
     UE_LOG(LogTemp,Display,TEXT("WardCoop live %02d %s"),Point.Index,*Point.Room);
     ++CheckedFeed;
+    if (CheckedFeed<Stations.Num())
+        Press(CheckedFeed%3==1 ? EKeys::E : CheckedFeed%3==2 ? EKeys::Right : EKeys::MouseScrollUp);
 }
 #endif
