@@ -324,14 +324,14 @@ void AClinicLoop::BuildChanges()
 void AClinicLoop::Cue_Implementation(int32 Event,FVector Origin)
 {
     if (GetNetMode()==NM_DedicatedServer) return;
-    if (Event==14) { Clinic::Play(GetWorld(),TEXT("S_Whisper"),.51f); return; }
+    if (Event==14) { Clinic::Play(GetWorld(),TEXT("S_Breath"),.51f); return; }
     if (Event<9)
     {
         const auto& Data=Page(Event);
         Echo->SetWorldLocation(Origin+FRotator(0,Data.Yaw,0).Vector()*109.+FVector(0,0,49));
         Echo->SetLightColor(Event==8 ? FLinearColor(.57f,.73f,1.f) : FLinearColor(1.f,.055f,.018f));
         EchoUntil=GetWorld()->GetTimeSeconds()+2.65;
-        Clinic::Play(GetWorld(),Event==8?TEXT("S_Release"):TEXT("S_Trace"),.71f);
+        Clinic::Play(GetWorld(),Event==8 ? TEXT("S_Release") : Data.Writing>=0 ? TEXT("S_Breath") : TEXT("S_Trace"),.71f);
         // Optional licensed cue supplied by the team. Only start one copy at a time.
         const FString Path=TEXT("/Game/Horror/Audio/S_Story");
         if (!IsValid(Music) && FPackageName::DoesPackageExist(Path))
@@ -345,7 +345,7 @@ void AClinicLoop::Cue_Implementation(int32 Event,FVector Origin)
         EchoUntil=0;
         if (IsValid(Music)) Music->FadeOut(1.3f,0.f);
     }
-    Clinic::Play(GetWorld(),Event==10 ? TEXT("S_Diesel") : Event==11 ? TEXT("S_Switch") :
+    Clinic::Play(GetWorld(),Event==10 ? TEXT("S_Diesel") : Event==11 ? TEXT("S_SwitchOff") :
         Event==12 ? TEXT("S_Return") : TEXT("S_Release"),.75f);
 }
 

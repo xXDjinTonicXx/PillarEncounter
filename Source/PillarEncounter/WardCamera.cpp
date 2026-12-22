@@ -7,6 +7,11 @@
 
 void AWardPlayer::AdvanceCamera(double DeltaSeconds, bool bEquipped)
 {
+    if (Batteries.bFinite)
+    {
+        if (bEquipped) DrainBattery(DeltaSeconds);
+        return;
+    }
     if (bEquipped && Optics==EOptics::NightVision)
     {
         const double Used=FMath::Min(DeltaSeconds,CameraRemaining);
@@ -28,7 +33,7 @@ void AWardPlayer::AdvanceCamera(double DeltaSeconds, bool bEquipped)
 
 int32 AWardPlayer::BatteryPercent() const
 {
-    const double Pct=100.*CameraRemaining/CameraCapacity;
+    const double Pct=100.*CameraRemaining/(Batteries.bFinite ? Batteries.CameraFull : CameraCapacity);
     return bCameraCharging ? FMath::FloorToInt(Pct) : FMath::CeilToInt(Pct);
 }
 
@@ -94,7 +99,8 @@ void AWardPlayer::DrawCamera(AHUD* HUD,float Width,float Height,float Scale) con
     Box(-13,-3,3,6,White);
     for (int32 i=0;i<5;++i)
     {
-        const float Fraction=FMath::Clamp(float(5.*CameraRemaining/CameraCapacity)-i,0.f,1.f);
+        const double Full=Batteries.bFinite ? Batteries.CameraFull : CameraCapacity;
+        const float Fraction=FMath::Clamp(float(5.*CameraRemaining/Full)-i,0.f,1.f);
         if (Fraction>0) Box(-48+i*6.4f,-4,5.f*Fraction,8,ChargeColor);
     }
     if (bCameraCharging) return;
@@ -118,7 +124,11 @@ void AWardPlayer::DrawCamera(AHUD* HUD,float Width,float Height,float Scale) con
 
 void AWardPlayer::UpdateHeadsetCamera(APlayerController* PC,bool bEquipped)
 {
-    const bool bActive=bTrackedPawn && bEquipped && (Optics==EOptics::NightVision || bCameraCharging);
+    const bool bRecording=Optics==EOptics::NightVision;
+    const FString Battery=bTrackedPawn && Batteries.bFinite ?
+        (Batteries.Target.IsValid() ? BatteryPrompt() : BatteryStatus()) : FString();
+    const bool bActive=bTrackedPawn && bEquipped && !bLiftBlackout &&
+        (bRecording || bCameraCharging || !Battery.IsEmpty());
     if (!bActive)
     {
         if (CameraReadout) CameraReadout->SetVisibility(false);
@@ -147,17 +157,18 @@ void AWardPlayer::UpdateHeadsetCamera(APlayerController* PC,bool bEquipped)
     FVector Eye;
     FRotator Look;
     PC->GetPlayerViewPoint(Eye,Look);
-    const int32 Percent=BatteryPercent();
+    const int32 Percent=Batteries.bFinite && !bRecording ? LampPercent() : BatteryPercent();
     const FString Status=bCameraCharging ? FString::Printf(TEXT("NV  AKKU LÄDT   %d%%"),Percent)
-        : FString::Printf(TEXT("%s      NV   %d%%"),*CameraTimecode(),Percent);
+        : !bRecording ? Battery : FString::Printf(TEXT("%s      NV   %d%%"),*CameraTimecode(),Percent)+
+            (Battery.IsEmpty() ? FString() : TEXT("<br>")+Battery);
     if (!CameraReadout->Text.EqualTo(FText::FromString(Status)))
         CameraReadout->SetText(FText::FromString(Status));
     CameraReadout->SetTextRenderColor(Percent<=20 ? FColor(255,169,74) : FColor(204,255,215));
     CameraIndicator->SetTextRenderColor(RecordingLampOn() ? FColor(255,64,43) : FColor(129,40,31));
     CameraReadout->SetVisibility(true);
-    CameraIndicator->SetVisibility(!bCameraCharging);
+    CameraIndicator->SetVisibility(bRecording);
     // Keep both pieces at the same stereo depth above the gameplay and story text.
     const FRotator Facing=FRotator(-Look.Pitch,Look.Yaw+180.,-Look.Roll);
-    CameraReadout->SetWorldLocationAndRotation(Eye+Look.RotateVector(FVector(130,bCameraCharging?0.:5.,27)),Facing);
+    CameraReadout->SetWorldLocationAndRotation(Eye+Look.RotateVector(FVector(130,bRecording?5.:0.,27)),Facing);
     CameraIndicator->SetWorldLocationAndRotation(Eye+Look.RotateVector(FVector(130,-18,27)),Facing);
 }

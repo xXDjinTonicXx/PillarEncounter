@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "WardBattery.h"
 #include "WardInteraction.generated.h"
 
 class AHUD;
@@ -12,14 +13,18 @@ class UCanvas;
 class UPointLightComponent;
 class UPostProcessComponent;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
 class UInputAction;
 class UTextRenderComponent;
 class USpotLightComponent;
 class UAudioComponent;
+class USoundWave;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class AClinicLoop;
 
 UENUM()
-enum class EWardProp : uint8 { Door, Switch, Locker, Generator, Evidence, Exit };
+enum class EWardProp : uint8 { Door, Switch, Locker, Generator, Evidence, Exit, Gate, Lift };
 
 // World-space controller poses and axis values, independent of headset vendor.
 struct FWardHandPose
@@ -43,20 +48,22 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
-    bool Use(APawn* User);
-    FString Prompt() const;
+    virtual bool Use(APawn* User);
+    virtual FString Prompt() const;
     EWardProp Kind() const { return Type; }
     bool IsActive() const { return bActive; }
+    bool HasPower() const { return bPower; }
     void SetPower(bool bOn);
     void ResetFixture();
     void SetRecord(int32 Index) { Record = Index; }
     int32 RecordIndex() const { return Record; }
-    FVector TargetPoint() const;
-    FVector GripPoint(const FVector& Hand) const;
+    virtual FVector TargetPoint(const FVector& From = FVector::ZeroVector) const;
+    virtual FVector GripPoint(const FVector& Hand) const;
     void SetHeadsetView(bool bRoomScale);
     bool IsOccupiedBy(const APawn* User) const { return Occupant.Get() == User; }
 
 private:
+    friend class AWardLift;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> HitBox;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Fixture;
@@ -70,12 +77,24 @@ private:
     UPROPERTY(Replicated) int32 Record = INDEX_NONE;
     UPROPERTY(ReplicatedUsing=UpdateState) bool bPower = true;
     bool bInitial = false;
+    void BuildGate();
+    void TickGate(float DeltaSeconds);
+    void TickHallLoop();
+    bool bCloseAfterPass = false;
+    FTransform ClosedLeaves[2];
+    UPROPERTY(Replicated) float GatePosition = 0;
     void BuildStoryProp();
+    bool bBasementCircuit = false;
+    void BuildBasementGenerator();
+    void ApplyBasementPower();
+    UPROPERTY(Transient) TMap<TObjectPtr<UStaticMeshComponent>,TObjectPtr<UMaterialInterface>> GridBulbs;
+    TArray<TWeakObjectPtr<UPointLightComponent>> GridLights;
+    TWeakObjectPtr<UAudioComponent> StartSound;
     TWeakObjectPtr<APawn> Occupant;
     double CooldownUntil = 0;
     float Fraction = 0;
     UFUNCTION() void UpdateState();
-    UFUNCTION(NetMulticast, Unreliable) void PlayUseSound();
+    UFUNCTION(NetMulticast, Unreliable) void PlayUseSound(bool bOpening);
 };
 
 // Owned by the controller, so a client can request use without owning a shared door.
@@ -93,6 +112,16 @@ public:
     AWardProp* Focus(APlayerController* PC) const;
     UFUNCTION(Server, Reliable) void ServerUse(AWardProp* Target);
     UFUNCTION(Server, Reliable) void ServerSprint(bool bPressed);
+    bool StoryInput(APlayerController* PC,FVector Origin,FVector AimDirection,bool bOtherTarget);
+    UFUNCTION(Server,Reliable) void ServerStoryUse(FVector Origin,FVector Direction,bool bOtherTarget);
+    UFUNCTION(Client,Reliable) void LiftBlackout();
+    UFUNCTION(Client,Reliable) void LiftReturned();
+    void FinishAtGate(FRotator Facing);
+    bool ShowingEndCard() const { return EndTitle!=nullptr; }
+#if WITH_EDITOR
+    bool TestBatteries();
+    int32 TestFootfalls() const { return Footfalls; }
+#endif
     void ReturnToEntrance(bool bOutside,int32 Slot);
     UFUNCTION(Client,Reliable) void StoryMessage(const FString& Heading,const FString& Text,float Seconds,bool bFade);
 
@@ -100,6 +129,12 @@ private:
     UPROPERTY(ReplicatedUsing=OnRep_Locker) TObjectPtr<AWardProp> Locker;
     UFUNCTION() void OnRep_Locker();
     void DrawHint(AHUD* HUD, UCanvas* Canvas);
+    void UpdateFootsteps(APawn* Pawn,float DeltaSeconds);
+    UPROPERTY(Transient) TArray<TObjectPtr<USoundWave>> StepSounds;
+    FVector LastShoeLocation=FVector::ZeroVector;
+    float ShoeSampleTime=0.f,StepDistance=0.f,StillTime=1.f;
+    int32 Footfalls=0,LastPair=0;
+    bool bHaveShoeLocation=false;
     void UpdateTorch(APlayerController* PC, float DeltaSeconds);
     void UpdateStoryText(APlayerController* PC);
     void SetSpeed(bool bRun);
@@ -107,6 +142,7 @@ private:
     void ProcessHands(APlayerController* PC, const FWardHandPose (&Hands)[2]);
     friend void RunWardSmokeTest(UWorld& World);
     friend void RunStoryTest(UWorld& World);
+    friend void RunRotundeTest(UWorld& World);
     void PrepareHands(APawn* Pawn);
     UPROPERTY() TArray<TObjectPtr<UInputAction>> HandActions;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Rays;
@@ -116,9 +152,41 @@ private:
     UPROPERTY() TObjectPtr<USpotLightComponent> SpillLight;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Torch;
     TWeakObjectPtr<AClinicLoop> Story;
+    bool bExploreOnly = false;
+    bool bLiftBlackout = false;
+    bool bExitSent=false;
+    double ExitStarted=-1.;
+    FRotator ExitFacing;
+    double VillaSeenAt=-1.;
+    bool bEndLookLocked=false;
+    bool bEndLocked=false;
+    UFUNCTION(Client,Reliable) void ClientFinishAtGate(FRotator Facing);
+    void UpdateFinalView(APlayerController* PC,float DeltaSeconds);
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> EndTitle;
+    double LiftBlackStart=0.;
+    double LiftRevealStart=-1.;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LiftVeil;
+    void UpdateLiftFade();
+#if WITH_EDITOR
+    double LastBlackSeconds=0.;
+#endif
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BlackoutShell;
+    void EndLiftBlackout();
     enum class EOptics : uint8 { Off, Torch, NightVision };
     EOptics Optics = EOptics::Torch;
     void ToggleOptics(EOptics Mode);
+    FWardBatteries Batteries;
+    UPROPERTY(Transient) TObjectPtr<USpotLightComponent> EmergencyLed;
+    void InitBatteries();
+    AActor* FindBattery(const FVector& Eye,const FVector& Origin,const FVector& Direction) const;
+    bool UseBattery(bool bSwap,bool bSound=true);
+    FString BatteryPrompt() const;
+    void UpdateEmergencyLed(bool bEquipped,const FVector& Eye,const FRotator& View);
+    void DrainBattery(double Seconds);
+    void BatteryNotice(const FString& Text);
+    FString BatteryStatus() const;
+    void DrawBattery(AHUD* HUD,float Width,float Scale) const;
+    int32 LampPercent() const;
     // Local camcorder simulation. Its counter advances only while viewing through it.
     static constexpr double CameraCapacity = 180.;
     double CameraRemaining = CameraCapacity;
@@ -134,8 +202,12 @@ private:
     UPROPERTY() TObjectPtr<UTextRenderComponent> CameraIndicator;
     UPROPERTY() TObjectPtr<USpotLightComponent> NightBeam;
     UPROPERTY() TObjectPtr<UPostProcessComponent> NightGrade;
-    bool bHasPointer = false;
-    FTransform PointerPose;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> GripHand;
+    TWeakObjectPtr<USceneComponent> TorchController;
+    TWeakObjectPtr<USkeletalMeshComponent> HiddenRightHand;
+    TWeakObjectPtr<USkeletalMeshComponent> HiddenDesktopArms;
+    bool bLampTracked = false;
+    void ShowGripHand(bool bHolding);
     FString MessageTitle, MessageBody;
     double MessageUntil = 0;
     bool bTrackedPawn = false;
@@ -151,18 +223,19 @@ private:
     double NextUse = 0;
 };
 
-// Only the playable Asylum map gets the encounter. Other templates keep their own rules.
+// Only the hospital maps use the ward interactions.
 UCLASS()
 class PILLARENCOUNTER_API UWardSubsystem : public UWorldSubsystem
 {
     GENERATED_BODY()
 
 public:
+    static constexpr TCHAR RotundeMap[] = TEXT("L_XR_Rotunde_EG");
     virtual void OnWorldBeginPlay(UWorld& World) override;
     virtual void OnWorldEndPlay(UWorld& World) override;
 
 private:
     FTimerHandle JoinTimer;
     void AttachPlayers();
-    void BuildWard(UWorld& World);
+    void BuildWard(UWorld& World, const FString& Map);
 };

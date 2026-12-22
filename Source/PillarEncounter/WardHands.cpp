@@ -1,6 +1,8 @@
 #include "WardInteraction.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -11,8 +13,67 @@
 #include "Materials/MaterialInterface.h"
 #include "MotionControllerComponent.h"
 
+void AWardPlayer::ShowGripHand(bool bHolding)
+{
+    // BP_FlatCharacter copies its running pose onto a separate first-person
+    // mesh. Hide that copy in this view only, leaving the world body, its
+    // animation, and the camera-mounted torch and fist untouched.
+    auto* PC=Cast<APlayerController>(GetOwner());
+    if (!bHolding || bTrackedPawn)
+    {
+        if (PC && HiddenDesktopArms.IsValid())
+            PC->HiddenPrimitiveComponents.RemoveSingleSwap(TWeakObjectPtr<UPrimitiveComponent>(HiddenDesktopArms.Get()));
+        HiddenDesktopArms.Reset();
+    }
+    else if (PC && PC->IsLocalController() && CurrentPawn.IsValid() && !HiddenDesktopArms.IsValid())
+    {
+        TInlineComponentArray<USkeletalMeshComponent*> Meshes(CurrentPawn.Get());
+        for (auto* Mesh:Meshes)
+        {
+            if (Mesh->FirstPersonPrimitiveType!=EFirstPersonPrimitiveType::FirstPerson &&
+                Mesh->GetFName()!=TEXT("FirstPersonMesh")) continue;
+            const TWeakObjectPtr<UPrimitiveComponent> Entry(Mesh);
+            // Only undo visibility changes made by this grip.
+            if (!PC->HiddenPrimitiveComponents.Contains(Entry))
+            {
+                PC->HiddenPrimitiveComponents.Add(Entry);
+                HiddenDesktopArms=Mesh;
+#if WITH_EDITOR
+                if (FParse::Param(FCommandLine::Get(),TEXT("VessTest")))
+                    UE_LOG(LogTemp,Display,TEXT("Ward torch: local arm animation hidden on %s"),*Mesh->GetName());
+#endif
+            }
+            break;
+        }
+    }
+    if (!bHolding || !bTrackedPawn)
+    {
+        if (HiddenRightHand.IsValid()) HiddenRightHand->SetHiddenInGame(false);
+        HiddenRightHand.Reset();
+        return;
+    }
+    if (HiddenRightHand.IsValid() || !CurrentPawn.IsValid()) return;
+    TInlineComponentArray<USkeletalMeshComponent*> Meshes(CurrentPawn.Get());
+    for (auto* Mesh:Meshes)
+    {
+        const auto* Asset=Mesh->GetSkeletalMeshAsset();
+        if (!Asset || Mesh->bHiddenInGame) continue;
+        if (Asset->GetName().EndsWith(TEXT("XR_right")) ||
+            (TorchController.IsValid() && Mesh->IsAttachedTo(TorchController.Get()) &&
+                Asset->GetSkeleton() && Asset->GetRefSkeleton().FindBoneIndex(TEXT("hand_r"))!=INDEX_NONE))
+        {
+            HiddenRightHand=Mesh;
+            Mesh->SetHiddenInGame(true);
+            break;
+        }
+    }
+}
+
 void AWardPlayer::PrepareHands(APawn* Pawn)
 {
+    ShowGripHand(false);
+    TorchController.Reset();
+    bLampTracked=false;
     bTrackedPawn = Pawn && Pawn->FindComponentByClass<UMotionControllerComponent>();
     for (const auto& Ray : Rays) Ray->SetVisibility(false);
     if (HandHint) HandHint->SetVisibility(false);
@@ -54,16 +115,23 @@ void AWardPlayer::UpdateHands(APlayerController* PC)
     UMotionControllerComponent* Grips[2] = {};
     UMotionControllerComponent* AimPoses[2] = {};
     TInlineComponentArray<UMotionControllerComponent*> Controllers(Pawn);
+    // The handheld model stays on the right grip. Aim poses remain available
+    // to both hands for interaction, even when the grip loses tracking.
+    UMotionControllerComponent* Hold=nullptr;
     for (auto* C : Controllers)
     {
-        if (!C->IsTracked()) continue;
         const FName Source = C->MotionSource;
+        if (Source==TEXT("RightGrip") || (Source==TEXT("Right") && (!Hold || Hold->MotionSource!=TEXT("RightGrip"))) ||
+            (Source==TEXT("RightAim") && !Hold)) Hold=C;
+        if (!C->IsTracked()) continue;
         if (Source == TEXT("LeftGrip") || Source == TEXT("Left")) Grips[0] = C;
         if (Source == TEXT("RightGrip") || Source == TEXT("Right")) Grips[1] = C;
         if (Source == TEXT("LeftAim")) AimPoses[0] = C;
         if (Source == TEXT("RightAim")) AimPoses[1] = C;
     }
 
+    TorchController=Hold;
+    bLampTracked=Hold && Hold->IsTracked();
     const auto* Input = Cast<UEnhancedPlayerInput>(PC->PlayerInput);
     const auto Axis = [&](int32 Index)
     {
@@ -82,11 +150,6 @@ void AWardPlayer::UpdateHands(APlayerController* PC)
         Pose.Origin = Pointer->GetComponentLocation();
         Pose.Palm = Grip ? Grip->GetComponentLocation() : Pose.Origin;
         Pose.Forward = Pointer->GetForwardVector();
-        if (Pointer->IsTracked() && (Side==1 || !bHasPointer))
-        {
-            bHasPointer = true;
-            PointerPose = Pointer->GetComponentTransform();
-        }
         Pose.Trigger = FMath::Max(Axis(2*Side+1),PC->GetInputAnalogKeyState(
             Side ? EKeys::OculusTouch_Right_Trigger_Axis : EKeys::OculusTouch_Left_Trigger_Axis));
         Pose.Grip = FMath::Max(Axis(2*Side),PC->GetInputAnalogKeyState(
@@ -130,6 +193,24 @@ void AWardPlayer::ProcessHands(APlayerController* PC, const FWardHandPose (&Hand
         const FVector Origin = Pose.Origin;
         const FVector Palm = Pose.Palm;
         const FVector Tip = Origin + Pose.Forward*7.;
+        if (Batteries.bFinite)
+        {
+            if (!Batteries.Target.IsValid()) Batteries.Target=FindBattery(Eye,Origin,Pose.Forward);
+            if (Batteries.Target.IsValid())
+            {
+                Touching[Side]=false;
+                if (bNewPress && Now-LastHandUse>.36)
+                {
+                    if (UseBattery(Squeeze>Pull))
+                    {
+                        PC->SetHapticsByValue(.35f,.4f,Hand);
+                        RumbleUntil[Side]=Now+.07;
+                    }
+                    LastHandUse=Now;
+                }
+                continue;
+            }
+        }
         AWardProp* Target = Locker;
         bool bTouch = false;
         bool bNear = false;
@@ -139,7 +220,7 @@ void AWardPlayer::ProcessHands(APlayerController* PC, const FWardHandPose (&Hand
             double Best = 24.;
             for (TActorIterator<AWardProp> It(GetWorld()); It; ++It)
             {
-                if (FVector::DistSquared(Palm,It->TargetPoint()) > 10000.) continue;
+                if (FVector::DistSquared(Palm,It->TargetPoint(Palm)) > 10000.) continue;
                 const FVector Handle = It->GripPoint(Palm);
                 const double Dist = FMath::Min(FVector::Distance(Handle,Palm),FVector::Distance(Handle,Tip));
                 if (Dist >= Best) continue;
@@ -165,13 +246,20 @@ void AWardPlayer::ProcessHands(APlayerController* PC, const FWardHandPose (&Hand
         }
         const bool bPoke = bTouch && !Touching[Side];
         Touching[Side] = bTouch;
+        if (bNewPress && Now-LastHandUse>.36 && StoryInput(PC,Origin,Pose.Forward,Target!=nullptr))
+        {
+            LastHandUse=Now;
+            PC->SetHapticsByValue(.36f,.42f,Hand);
+            RumbleUntil[Side]=Now+.07;
+            continue;
+        }
         if (!Target) continue;
         if (Hint.IsEmpty() || bNear)
         {
             Hint = Locker ? TEXT("Griff: Versteck verlassen") :
                 FString(bNear ? TEXT("Griff: ") : TEXT("Trigger: ")) + Target->Prompt();
             LabelAt = Locker ? Eye + Look.Vector()*85. - FVector(0,0,16) :
-                Target->GripPoint(Palm) + FVector(0,0,18) + (Eye-Target->TargetPoint()).GetSafeNormal()*12.;
+                Target->GripPoint(Palm) + FVector(0,0,18) + (Eye-Target->TargetPoint(Eye)).GetSafeNormal()*12.;
         }
         if (Now - LastHandUse >= .36 && (bPoke || (bNewPress && (bNear || Locker || Pull > .68f))))
         {

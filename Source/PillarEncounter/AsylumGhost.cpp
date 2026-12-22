@@ -3,10 +3,12 @@
 #include "CollisionQueryParams.h"
 #include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -18,6 +20,7 @@ namespace AsylumGhost
 {
     const FName HiddenTag(TEXT("AsylumHidden"));
     constexpr double GracePeriod = 8.0;
+    constexpr float PatrolSpeed(bool bRotunde) { return bRotunde ? 175.f : 138.f; }
 
     // Ghosts fly past other pawns and loose physics props, but respect the same
     // walls, door leaves and invisible passage blockers as the player capsule.
@@ -48,6 +51,14 @@ AAsylumGhost::AAsylumGhost()
     Apparition->SetGenerateOverlapEvents(false);
     Apparition->SetCastShadow(false);
     Apparition->SetCanEverAffectNavigation(false);
+
+    Patient = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("Patient"));
+    Patient->SetupAttachment(Apparition);
+    Patient->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Patient->SetGenerateOverlapEvents(false);
+    Patient->SetCastShadow(false);
+    Patient->SetCanEverAffectNavigation(false);
+    Patient->SetBoundsScale(1.7f);
 
     Aura = CreateDefaultSubobject<UPointLightComponent>(TEXT("Aura"));
     Aura->SetupAttachment(Apparition);
@@ -93,6 +104,12 @@ void AAsylumGhost::OnRep_Present()
 {
     Apparition->SetVisibility(bPresent,true);
     if (!bPresent) Whisper->Stop();
+    else if (bRotunde)
+    {
+        PoseAge=AttackWeight=TravelWeight=0.f;
+        LastPosition=GetActorLocation();
+        if (GetNetMode()!=NM_DedicatedServer) Whisper->Play();
+    }
     bWasHunting = false;
 }
 
@@ -103,6 +120,7 @@ void AAsylumGhost::BeginPlay()
     {
         Whisper->SetSound(LoadObject<USoundWave>(nullptr, TEXT("/Game/Horror/Audio/S_Whisper.S_Whisper")));
     }
+    InitPatients();
     UpdateAppearance();
     OnRep_Present();
 }
@@ -123,6 +141,12 @@ void AAsylumGhost::UpdateAppearance()
 {
     if (GetNetMode() == NM_DedicatedServer) return;
 
+    if (bRotunde && BindPatient())
+    {
+        Apparition->SetStaticMesh(nullptr);
+        Aura->SetLightColor(FLinearColor(.61f,.77f,.76f));
+        return;
+    }
     const TCHAR* Path = GhostType == 0
         ? TEXT("/Game/Horror/Ghosts/SM_Wraith.SM_Wraith")
         : TEXT("/Game/Horror/Ghosts/SM_Mourner.SM_Mourner");
@@ -134,6 +158,11 @@ void AAsylumGhost::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const double Now = GetWorld()->GetTimeSeconds();
+    if (bRotunde && HasAuthority() && !bPreview && bAutoSpawn)
+    {
+        if (!bPresent && Now>=NextAppearance && !TryManifest(Now)) NextAppearance=Now+2.5;
+        if (bPresent && (Now>=Retreat || (Now>WakeAt+8. && Now-LastSeenAt>5.))) Dissipate(Now);
+    }
     if (!bPresent)
     {
         // Capture each player's real starting point before a delayed manifestation.
@@ -147,13 +176,16 @@ void AAsylumGhost::Tick(float DeltaSeconds)
         }
         return;
     }
-    if (HasAuthority())
+    if (bPreview) bHunting=PoseAge>=1.4f;
+    else if (HasAuthority() && (!bRotunde || Now>=WakeAt))
     {
         if (Now >= NextSense)
         {
             SensePlayers(Now);
             NextSense = Now + 0.10;
         }
+        if (!bPresent) return;
+        if (bRotunde && bHunting) LastSeenAt=Now;
         MoveGhost(DeltaSeconds, Now);
     }
 
@@ -161,11 +193,15 @@ void AAsylumGhost::Tick(float DeltaSeconds)
     {
         if (bHunting && !bWasHunting && Now >= NextWhisper)
         {
-            Whisper->SetPitchMultiplier(GhostType == 0 ? 1.06f : 0.81f);
             Whisper->Play();
             NextWhisper = Now + 7.;
         }
         bWasHunting = bHunting;
+        if (bRotunde && !BindPose.IsEmpty())
+        {
+            PosePatient(DeltaSeconds);
+            return;
+        }
         const float Phase = Now * (GhostType == 0 ? 2.4 : 1.65) + GhostType;
         Apparition->SetRelativeLocation(FVector(0, 0, 2.5 + 2.1 * FMath::Sin(Phase)));
         Apparition->SetRelativeRotation(FRotator(bHunting ? -4. : -1., 0, 1.15 * FMath::Sin(Phase * .76)));
@@ -198,6 +234,7 @@ void AAsylumGhost::SensePlayers(double Now)
         }
         if (Now < Info->SafeUntil || Player->ActorHasTag(AsylumGhost::HiddenTag)) continue;
 
+        if (bRotunde && !InWard(Player->GetActorLocation())) continue;
         FVector View = Player->GetPawnViewLocation();
         // Tracking-origin VR pawns can report their feet instead of their camera.
         if (View.Z < Here.Z + 30 && View.Z >= Here.Z - 30) View.Z = Eyes.Z;
@@ -235,7 +272,12 @@ void AAsylumGhost::SensePlayers(double Now)
 
 void AAsylumGhost::CatchPlayer(APlayerController& Controller, APawn& Player, double Now)
 {
-    const FTransform Start = Players.FindChecked(&Player).Start;
+    FTransform Start = Players.FindChecked(&Player).Start;
+    if (bRotunde)
+    {
+        Start.SetRotation(Entrance.GetRotation());
+        Start.SetLocation(Entrance.TransformPosition(FVector(280,0,Player.IsA<ACharacter>()?103.:3.)));
+    }
     if (UPawnMovementComponent* Move = Player.GetMovementComponent()) Move->StopMovementImmediately();
     bool bReturned = Player.TeleportTo(Start.GetLocation(), Start.Rotator());
     // Another co-op player may be standing on the original spawn point.
@@ -256,7 +298,8 @@ void AAsylumGhost::CatchPlayer(APlayerController& Controller, APawn& Player, dou
         Player.ForceNetUpdate();
     }
     Controller.ClientSetCameraFade(true, FColor(48, 0, 3), FVector2D(1, 0), 1.65f, true);
-    Controller.ClientMessage(TEXT("Erwischt! Du hast 8 Sekunden Vorsprung."), NAME_None, 3.f);
+    if (bRotunde) Dissipate(Now);
+    else Controller.ClientMessage(TEXT("Erwischt! Du hast 8 Sekunden Vorsprung."), NAME_None, 3.f);
     for (TActorIterator<AAsylumGhost> It(GetWorld()); It; ++It)
     {
         if (FPlayerMemory* Info = It->Players.Find(&Player)) Info->SafeUntil = Now + AsylumGhost::GracePeriod;
@@ -286,7 +329,7 @@ void AAsylumGhost::PickStop(double Now)
         StopIndex = (StopIndex + 1) % Stops.Num();
     }
     Goal = Stops[StopIndex];
-    NextStop += FVector::Distance(GetActorLocation(), Goal) / 138.;
+    NextStop += FVector::Distance(GetActorLocation(), Goal) / AsylumGhost::PatrolSpeed(bRotunde);
 }
 
 bool AAsylumGhost::CanMove(const FVector& From, const FVector& To) const
@@ -376,8 +419,29 @@ void AAsylumGhost::MoveGhost(float DeltaSeconds, double Now)
     }
 
     const FVector Waypoint = Route.IsEmpty() ? Goal : Route.Last();
-    const float Speed = bHunting ? (GhostType == 0 ? 430.f : 391.f) : (Now < SearchUntil ? 230.f : 138.f);
+    float Speed;
+    if (bRotunde && bHunting)
+    {
+        // Keep the lunge, but sustain pursuit between pulses after the warning.
+        const double Age=Now-WakeAt;
+        const double Pulse=FMath::Square(.5+.5*FMath::Sin(4.4*Age+1.));
+        const float Peak=GhostType==0 ? WraithSpeed : MournerSpeed;
+        Speed=Peak*float((.82+.18*Pulse)*FMath::Clamp(Age/.39,.1,1.));
+    }
+    else if (bHunting) Speed=GhostType==0 ? 430.f : 391.f;
+    else if (Now<SearchUntil) Speed=bRotunde ? 290.f : 230.f;
+    else Speed=AsylumGhost::PatrolSpeed(bRotunde);
     const FVector Next = FMath::VInterpConstantTo(Here, Waypoint, DeltaSeconds, Speed);
+    if (bRotunde)
+    {
+        const FCollisionQueryParams FloorCheck(SCENE_QUERY_STAT(GhostSupport),false,this);
+        if (!InWard(Next) || !GetWorld()->LineTraceTestByChannel(Next+FVector(0,0,15),
+            Next-FVector(0,0,21),ECC_Pawn,FloorCheck,AsylumGhost::BodyResponses()))
+        {
+            Route.Reset();
+            return;
+        }
+    }
     if (!CanMove(Here, Next))
     {
         Route.Reset();

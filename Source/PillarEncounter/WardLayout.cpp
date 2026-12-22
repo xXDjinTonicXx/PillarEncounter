@@ -1,4 +1,6 @@
+#include "VessStory.h"
 #include "WardInteraction.h"
+#include "WardLift.h"
 
 #include "AsylumGhost.h"
 #include "ClinicLoop.h"
@@ -18,7 +20,8 @@ void UWardSubsystem::OnWorldBeginPlay(UWorld& World)
     Super::OnWorldBeginPlay(World);
     if (!World.IsGameWorld()) return;
     const FString Map = UGameplayStatics::GetCurrentLevelName(&World,true);
-    if (Map != TEXT("L_XR_Asylum") && Map != TEXT("L_XR_Kirkbride")) return;
+    const bool bTaggedLayout = Map == TEXT("L_XR_Kirkbride") || Map == RotundeMap;
+    if (Map != TEXT("L_XR_Asylum") && !bTaggedLayout) return;
 
     // The reimported ground floor has no ceiling. Hang fixtures under a dark slab
     // spanning the existing exterior walls; leave the outside grounds untouched.
@@ -42,22 +45,37 @@ void UWardSubsystem::OnWorldBeginPlay(UWorld& World)
             FVector::Dist2D(It->GetActorLocation(),FVector(250,231,0)) < 30;
         if (Class == TEXT("VRSpectator_C") || bSpectatorLabel)
             It->SetActorHiddenInGame(true);
-        if (Class == TEXT("BP_Pistol_C") || (Map==TEXT("L_XR_Kirkbride") && It->IsA<AFlashlightActor>()))
+        if (Class == TEXT("BP_Pistol_C") || (bTaggedLayout && It->IsA<AFlashlightActor>()))
         {
             It->SetActorHiddenInGame(true);
             It->SetActorEnableCollision(false);
         }
     }
     if (World.GetNetMode() == NM_Client) return;
-    BuildWard(World);
+    BuildWard(World,Map);
     AttachPlayers();
 #if WITH_EDITOR
-    if (World.GetNetMode() == NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("WardSmoke")))
+    if (Map==RotundeMap && World.GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("WardHuntTest")))
+    {
+        extern void RunWardHuntTest(UWorld&);
+        RunWardHuntTest(World);
+    }
+    if (Map==RotundeMap && World.GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("VessTest")))
+    {
+        extern void RunVessTest(UWorld&);
+        RunVessTest(World);
+    }
+    if (Map==RotundeMap && World.GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("RotundeTest")))
+    {
+        extern void RunRotundeTest(UWorld&);
+        RunRotundeTest(World);
+    }
+    if (Map!=RotundeMap && World.GetNetMode() == NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("WardSmoke")))
     {
         extern void RunWardSmokeTest(UWorld&);
         RunWardSmokeTest(World);
     }
-    if (World.GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("StoryTest")))
+    if (Map==TEXT("L_XR_Kirkbride") && World.GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("StoryTest")))
     {
         extern void RunStoryTest(UWorld&);
         RunStoryTest(World);
@@ -87,7 +105,7 @@ void UWardSubsystem::AttachPlayers()
     }
 }
 
-void UWardSubsystem::BuildWard(UWorld& World)
+void UWardSubsystem::BuildWard(UWorld& World, const FString& Map)
 {
     // Use the actual door frame bounds. Imported pivots alternate between the two jambs.
     TArray<FVector> Frames;
@@ -107,14 +125,17 @@ void UWardSubsystem::BuildWard(UWorld& World)
         if (auto* Spirit = World.SpawnActor<AAsylumGhost>(Route[0],FRotator::ZeroRotator))
             Spirit->InitializeGhost(Variant, Route);
     };
-    if (UGameplayStatics::GetCurrentLevelName(&World,true) == TEXT("L_XR_Kirkbride"))
+    if (Map==TEXT("L_XR_Kirkbride") || Map==RotundeMap)
     {
         int32 Rooms = 0, Cabinets = 0;
+        AActor* GeneratorMarker=nullptr;
         // The room mesh pivot is the threshold. Local +Y points into the room.
         // This keeps the switch, door and fixture aligned when a bay is moved.
         for (TActorIterator<AActor> It(&World); It; ++It)
         {
             const FVector P = It->GetActorLocation();
+            if (Map==RotundeMap && !GeneratorMarker && It->ActorHasTag(TEXT("RotundeGenerator")))
+                GeneratorMarker=*It;
             if (It->ActorHasTag(TEXT("WardRoom")))
             {
                 const FVector In = It->GetActorRightVector();
@@ -130,6 +151,30 @@ void UWardSubsystem::BuildWard(UWorld& World)
                 Prop(EWardProp::Locker,P,It->GetActorRotation().Yaw);
                 ++Cabinets;
             }
+        }
+        if (Map==RotundeMap)
+        {
+            // The paired leaves remain independently editable in the level.
+            for (TActorIterator<AStaticMeshActor> Leaf(&World); Leaf; ++Leaf)
+                if (Leaf->ActorHasTag(TEXT("RotundeGatePivot")))
+                {
+                    Prop(EWardProp::Gate,Leaf->GetActorLocation(),Leaf->GetActorRotation().Yaw);
+                    break;
+                }
+            for (TActorIterator<AStaticMeshActor> Part(&World);Part;++Part)
+                if (Part->ActorHasTag(TEXT("LiftDeparture")))
+                {
+                    World.SpawnActor<AWardLift>(Part->GetActorLocation(),Part->GetActorRotation());
+                    break;
+                }
+            if (GeneratorMarker)
+                Prop(EWardProp::Generator,GeneratorMarker->GetActorLocation(),GeneratorMarker->GetActorRotation().Yaw);
+            else
+                UE_LOG(LogTemp,Warning,TEXT("Rotunde: missing RotundeGenerator marker in the basement"));
+            AVessStory::Start(World);
+            AAsylumGhost::StartRotunde(World);
+            UE_LOG(LogTemp,Display,TEXT("Rotunde: %d doors and circuits, %d lockers"),Rooms,Cabinets);
+            return;
         }
         Ghost(0, {{2630,0,11},{590,0,11},{-490,0,11},{4700,0,11},{4700,900,11},
                   {8330,900,11},{4700,900,11},{4700,0,11}});

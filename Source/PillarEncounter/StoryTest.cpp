@@ -1,5 +1,7 @@
 #if WITH_EDITOR
 #include "ClinicLoop.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Sound/SoundWave.h"
 #include "WardInteraction.h"
 #include "AsylumGhost.h"
 #include "AssetCompilingManager.h"
@@ -26,6 +28,9 @@ void RunStoryTest(UWorld& World)
     {
         FTimerHandle Steps,Walk;
         int32 Step=0,Errors=0,OpticsStep=0;
+        FTransform LampOffset;
+        int32 LampSamples=0;
+        bool bLampStable=true;
         bool bShots=FParse::Param(FCommandLine::Get(),TEXT("WardShots"));
     };
     TSharedRef<FTest> R=MakeShared<FTest>();
@@ -122,6 +127,44 @@ void RunStoryTest(UWorld& World)
             if (R->bShots) FAssetCompilingManager::Get().FinishAllCompilation();
             Check(Entry() && GridIs(false),TEXT("entry and blackout"));
             Check(Player->BeamLight && Player->BeamLight->IsVisible() && Player->Torch && Player->Torch->GetStaticMesh(),TEXT("equipped flashlight"));
+            Check(Player->GripHand && Player->GripHand->GetStaticMesh() &&
+                Player->GripHand->GetAttachParent()==Player->Torch && Player->GripHand->IsVisible() &&
+                Player->BeamLight->GetAttachParent()==Player->Torch &&
+                Player->Torch->GetAttachParent()==PC->PlayerCameraManager->GetTransformComponent(),TEXT("fixed camera, grip and lens hierarchy"));
+            R->LampOffset=Player->Torch->GetRelativeTransform();
+            {
+                // Supply the same transform and tracking flag as the right controller.
+                auto* Grip=NewObject<USceneComponent>(Hero);
+                Grip->RegisterComponent();
+                Player->bTrackedPawn=true;
+                Player->TorchController=Grip;
+                Player->bLampTracked=true;
+                Player->UpdateTorch(PC,0.f);
+                Grip->SetWorldLocationAndRotation(Hero->GetPawnViewLocation()+FVector(38,18,-15),FRotator(-15,40,26));
+                Check(Player->Torch->GetAttachParent()==Grip &&
+                    Player->GripHand->GetComponentTransform().Equals(Grip->GetComponentTransform(),.001) &&
+                    Player->BeamLight->GetForwardVector().Equals(Grip->GetForwardVector(),.001),
+                    TEXT("XR flashlight follows simulated right grip translation and rotation"));
+                Player->bLampTracked=false;
+                Player->UpdateTorch(PC,0.f);
+                Check(!Player->Torch->IsVisible() && !Player->GripHand->IsVisible() && !Player->BeamLight->IsVisible() &&
+                    Player->Torch->GetAttachParent()==Grip,TEXT("lost tracking hides flashlight without switching hands"));
+                Player->bLampTracked=true;
+                Player->UpdateTorch(PC,0.f);
+                Check(Player->GripHand->IsVisible() && Player->BeamLight->IsVisible() &&
+                    Player->Torch->GetAttachParent()==Grip,TEXT("tracking recovery restores flashlight on same grip"));
+                Player->PrepareHands(Hero);
+                Player->UpdateTorch(PC,0.f);
+                Grip->DestroyComponent();
+            }
+            for (const TCHAR* Name : {TEXT("Hinge"),TEXT("DoorClose"),TEXT("Locker"),TEXT("LockerClose"),
+                TEXT("Switch"),TEXT("SwitchOff"),TEXT("TorchClick"),TEXT("Diesel"),TEXT("Breath"),
+                TEXT("Whisper"),TEXT("Trace"),TEXT("Return"),TEXT("Release")})
+            {
+                const FString AudioPath=FString::Printf(TEXT("/Game/Horror/Audio/S_%s.S_%s"),Name,Name);
+                auto* Take=LoadObject<USoundWave>(nullptr,*AudioPath);
+                Check(Take && Take->GetDuration()>.05f,*AudioPath);
+            }
             Check(Player->SpillLight && Player->SpillLight->IsVisible() &&
                 Player->SpillLight->GetAttachParent()==Player->BeamLight &&
                 Player->SpillLight->OuterConeAngle>Player->BeamLight->OuterConeAngle &&
@@ -168,7 +211,7 @@ void RunStoryTest(UWorld& World)
                 break;
             case 4:
                 Check(Player->NightBeam->IsVisible() && Player->NightGrade->bEnabled &&
-                    !Player->BeamLight->IsVisible() && !Player->SpillLight->IsVisible() && !Player->Torch->IsVisible(),TEXT("night vision replaces torch"));
+                    !Player->BeamLight->IsVisible() && !Player->SpillLight->IsVisible() && !Player->Torch->IsVisible() && !Player->GripHand->IsVisible(),TEXT("night vision replaces torch"));
                 Shot(TEXT("StoryNVGate"));
                 break;
             case 5:
@@ -255,11 +298,24 @@ void RunStoryTest(UWorld& World)
         case 11:
             Check(Entry() && S->Run.Pass==1 && S->Run.Phase==1 && !S->Run.Evidence && GridIs(false),TEXT("failed pass repeats same night"));
             Stand({0,735,110},{0,2050,730});
-            World.GetTimerManager().SetTimer(R->Walk,[Hero](){Hero->AddMovementInput(FVector::RightVector);},.018f,true);
+            World.GetTimerManager().SetTimer(R->Walk,[Hero,PC,Player,R]()
+            {
+                Hero->AddMovementInput(FVector::RightVector);
+                const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+                const FTransform Expected=R->LampOffset*FTransform(View.Rotation,View.Location);
+                ++R->LampSamples;
+                R->bLampStable &= Player->Torch->GetComponentTransform().Equals(Expected,.01) &&
+                    Player->GripHand->GetComponentTransform().Equals(Expected,.01);
+            },.018f,true);
             break;
-        case 15: Shot(TEXT("StoryStairs"));break;
+        case 15:
+            Check(Player->Torch->GetRelativeTransform().Equals(R->LampOffset) &&
+                Player->GripHand->GetComponentTransform().Equals(Player->Torch->GetComponentTransform(),.001),
+                TEXT("hand and flashlight stay fixed relative to moving camera on stairs"));
+            Shot(TEXT("StoryStairs"));break;
         case 22:
             World.GetTimerManager().ClearTimer(R->Walk);
+            Check(R->LampSamples>10 && R->bLampStable,TEXT("grip and barrel track the rendered camera throughout the climb"));
             UE_LOG(LogTemp,Display,TEXT("StoryTest upstairs %s"),*Hero->GetActorLocation().ToString());
             Check(Hero->GetActorLocation().Z>680 && Hero->GetActorLocation().Y>2060,TEXT("character climbs stairs"));
             Check(Path({0,2250,611},{2400,670,611}),TEXT("upper landing reaches operating theatre"));

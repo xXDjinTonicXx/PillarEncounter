@@ -1,13 +1,18 @@
+#include "VessStory.h"
 #include "WardInteraction.h"
+#include "WardLift.h"
 #include "ClinicLoop.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWave.h"
 #include "GameFramework/PawnMovementComponent.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -22,6 +27,8 @@
 AWardPlayer::AWardPlayer()
 {
     PrimaryActorTick.bCanEverTick = true;
+    // The local view and tracked controllers have both settled by this tick group.
+    PrimaryActorTick.TickGroup=TG_PostUpdateWork;
     bReplicates = true;
     bOnlyRelevantToOwner = true;
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
@@ -30,11 +37,30 @@ AWardPlayer::AWardPlayer()
 void AWardPlayer::BeginPlay()
 {
     Super::BeginPlay();
+    InitBatteries();
+    bExploreOnly=UGameplayStatics::GetCurrentLevelName(this,true)==UWardSubsystem::RotundeMap;
+    if (bExploreOnly && GetNetMode()!=NM_DedicatedServer)
+    {
+        for (int32 Index=1; Index<=6; ++Index)
+        {
+            const FString Path=FString::Printf(TEXT("/Game/Horror/Rotunde/Audio/S_Step%02d.S_Step%02d"),Index,Index);
+            StepSounds.Add(LoadObject<USoundWave>(nullptr,*Path));
+        }
+    }
     AHUD::OnHUDPostRender.AddUObject(this, &AWardPlayer::DrawHint);
 }
 
 void AWardPlayer::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if (bLiftBlackout || LiftRevealStart>=0.) EndLiftBlackout();
+    if (bEndLocked)
+        if (auto* PC=Cast<APlayerController>(GetOwner()))
+        {
+            PC->SetIgnoreMoveInput(false);
+            if (bEndLookLocked) PC->SetIgnoreLookInput(false);
+            if (PC->PlayerCameraManager) PC->PlayerCameraManager->StopCameraFade();
+        }
+    ShowGripHand(false);
     AHUD::OnHUDPostRender.RemoveAll(this);
     if (HasAuthority() && Locker && CurrentPawn.IsValid() && Locker->IsOccupiedBy(CurrentPawn.Get()))
         Locker->Use(CurrentPawn.Get());
@@ -65,11 +91,11 @@ AWardProp* AWardPlayer::Focus(APlayerController* PC) const
     AWardProp* Candidate = nullptr;
     for (TActorIterator<AWardProp> It(GetWorld()); It; ++It)
     {
-        const FVector Delta = It->TargetPoint() - Eye;
+        const FVector Delta = It->TargetPoint(Eye) - Eye;
         if (Delta.SizeSquared() > 225.*225.) continue;
         const double Score = FVector::DotProduct(Delta.GetSafeNormal(),Forward);
         if (Score <= Best) continue;
-        if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,It->TargetPoint(),ECC_Visibility,Query) && Hit.GetActor()==*It)
+        if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,It->TargetPoint(Eye),ECC_Visibility,Query) && Hit.GetActor()==*It)
         {
             Candidate = *It;
             Best = Score;
@@ -105,10 +131,11 @@ void AWardPlayer::ServerUse_Implementation(AWardProp* Target)
         // Validate reach and obstruction using server geometry even for remote XR cameras.
         FVector Eyes = Pawn->GetPawnViewLocation();
         if (Eyes.Z < Pawn->GetActorLocation().Z+20 && !Cast<ACharacter>(Pawn)) Eyes.Z += 145;
-        if (FVector::DistSquared(Eyes,Target->TargetPoint()) > 315.*315.) return;
+        const FVector Point=Target->TargetPoint(Eyes);
+        if (FVector::DistSquared(Eyes,Point) > 315.*315.) return;
         FHitResult Hit;
         FCollisionQueryParams Query(SCENE_QUERY_STAT(WardUse),false,Pawn);
-        if (GetWorld()->LineTraceSingleByChannel(Hit,Eyes,Target->TargetPoint(),ECC_Visibility,Query)
+        if (GetWorld()->LineTraceSingleByChannel(Hit,Eyes,Point,ECC_Visibility,Query)
             && Hit.GetActor()!=Target) return;
     }
     if (!Target->Use(Pawn)) return;
@@ -156,6 +183,7 @@ void AWardPlayer::OnRep_Locker()
 void AWardPlayer::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (bLiftBlackout || LiftRevealStart>=0.) UpdateLiftFade();
     APlayerController* PC = Cast<APlayerController>(GetOwner());
     if (!PC)
     {
@@ -177,22 +205,68 @@ void AWardPlayer::Tick(float DeltaSeconds)
             bLocked = false;
         }
         CurrentPawn = Pawn;
-        if (PC->IsLocalController()) PrepareHands(Pawn);
+        bHaveShoeLocation=false;
+        if (PC->IsLocalController())
+        {
+            PrepareHands(Pawn);
+            // Start looking at the inscription. Never rotate a tracked view.
+            if (bExploreOnly && Pawn && !bTrackedPawn && Cast<ACharacter>(Pawn))
+                if (AVessStory* Plot=AVessStory::Find(GetWorld()); Plot && Plot->Stage()==EVessStage::Doll)
+                {
+                    FRotator View=PC->GetControlRotation();
+                    View.Pitch=-23.;
+                    PC->SetControlRotation(View);
+                }
+        }
         SetSpeed(false);
         HelpUntil = GetWorld()->GetTimeSeconds() + 10;
         bRunning = false;
     }
-    if (!PC->IsLocalController() || !Pawn) return;
-    if (!Story.IsValid()) Story=AClinicLoop::Find(GetWorld());
-    bHasPointer=false;
+    if (!PC->IsLocalController() || !Pawn)
+    {
+        ShowGripHand(false);
+        if (Torch) Torch->SetVisibility(false,true);
+        if (EmergencyLed) EmergencyLed->SetVisibility(false);
+        if (NightBeam) NightBeam->SetVisibility(false);
+        if (NightGrade) NightGrade->bEnabled=false;
+        return;
+    }
+    if (ExitStarted>=0.)
+    {
+        UpdateFinalView(PC,DeltaSeconds);
+        return;
+    }
+    if (bExploreOnly) UpdateFootsteps(Pawn,DeltaSeconds);
+    if (!bExploreOnly && !Story.IsValid()) Story=AClinicLoop::Find(GetWorld());
+    if (Batteries.bFinite)
+    {
+        FVector Eye;
+        FRotator View;
+        PC->GetPlayerViewPoint(Eye,View);
+        Batteries.Target=FindBattery(Eye,Eye,View.Vector());
+    }
     if (bTrackedPawn) UpdateHands(PC);
-    if (Story.IsValid()) { UpdateTorch(PC,DeltaSeconds); UpdateStoryText(PC); }
+    if (bExploreOnly || Story.IsValid()) UpdateTorch(PC,DeltaSeconds);
+    if (Story.IsValid()) UpdateStoryText(PC);
     Aim = Focus(PC);
     static const FKey QuestA(TEXT("OculusTouch_Right_A_Click"));
     static const FKey PicoA(TEXT("PICO_Right_A_Click"));
     const bool bUse = PC->WasInputKeyJustPressed(EKeys::F) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)
         || PC->WasInputKeyJustPressed(QuestA) || PC->WasInputKeyJustPressed(PicoA);
-    if (Aim.IsValid() && bUse && GetWorld()->GetTimeSeconds() - LastHandUse > .25) ServerUse(Aim.Get());
+    static const FKey QuestX(TEXT("OculusTouch_Left_X_Click"));
+    static const FKey PicoX(TEXT("PICO_Left_X_Click"));
+    const bool bSwap=Batteries.bFinite && (PC->WasInputKeyJustPressed(EKeys::R) ||
+        PC->WasInputKeyJustPressed(QuestX) || PC->WasInputKeyJustPressed(PicoX) ||
+        PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left));
+    if ((bSwap || (bUse && Batteries.Target.IsValid())) && GetWorld()->GetTimeSeconds()-LastHandUse>.25)
+        UseBattery(bSwap);
+    else if (bUse && GetWorld()->GetTimeSeconds()-LastHandUse>.25)
+    {
+        FVector Eyes;
+        FRotator View;
+        PC->GetPlayerViewPoint(Eyes,View);
+        if (!StoryInput(PC,Eyes,View.Vector(),Aim.IsValid()) && Aim.IsValid()) ServerUse(Aim.Get());
+    }
     const bool bWantsSprint = !Locker && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick));
     if (bRunning != bWantsSprint)
     {
@@ -202,9 +276,72 @@ void AWardPlayer::Tick(float DeltaSeconds)
     }
 }
 
+void AWardPlayer::UpdateFootsteps(APawn* Pawn,float DeltaSeconds)
+{
+    // One local listener per controller. Use horizontal travel, not the input
+    // keys: a blocked player, a camera turn and the moving lift stay silent.
+    const ACharacter* Walker=Cast<ACharacter>(Pawn);
+    if (Locker || bLocked || bLiftBlackout || Pawn->IsHidden() || StepSounds.Num()!=6 ||
+        (Walker && !Walker->GetCharacterMovement()->IsMovingOnGround()))
+    {
+        bHaveShoeLocation=false;
+        return;
+    }
+    FVector At=Pawn->GetActorLocation();
+    if (bTrackedPawn)
+        if (const auto* Eye=Pawn->FindComponentByClass<UCameraComponent>()) At=Eye->GetComponentLocation();
+    if (!bHaveShoeLocation)
+    {
+        LastShoeLocation=At;
+        ShoeSampleTime=StepDistance=0.f;
+        StillTime=1.f;
+        bHaveShoeLocation=true;
+        return;
+    }
+    ShoeSampleTime+=DeltaSeconds;
+    if (ShoeSampleTime<.055f) return;
+    const float Distance=FVector::Dist2D(At,LastShoeLocation);
+    const float Speed=Distance/ShoeSampleTime;
+    const bool Jump=ShoeSampleTime>.25f || Speed>810.f || FMath::Abs(At.Z-LastShoeLocation.Z)>65.;
+    LastShoeLocation=At;
+    StillTime=Speed<26.f ? StillTime+ShoeSampleTime : StillTime;
+    ShoeSampleTime=0.f;
+    if (Jump) { bHaveShoeLocation=false; return; }
+    if (Speed<26.f) return;
+    const float Stride=FMath::GetMappedRangeValueClamped(FVector2f(90.f,580.f),FVector2f(71.f,191.f),Speed);
+    if (StillTime>.18f) StepDistance=Stride*.61f;
+    StillTime=0.f;
+    StepDistance+=Distance;
+    if (StepDistance<Stride) return;
+    StepDistance=FMath::Min(StepDistance-Stride,Stride*.42f);
+    // Odd / even samples are the alternate feet of the same recording.
+    const int32 Side=Footfalls%2;
+    if (Side==0) LastPair=(LastPair+FMath::RandRange(1,2))%3;
+    USoundWave* Wave=StepSounds[2*LastPair+Side];
+    if (!Wave) return;
+    const float Pace=FMath::Clamp((Speed-120.f)/460.f,0.f,1.f);
+    const float Gain=FMath::Lerp(.56f,.92f,Pace)*FMath::FRandRange(.93f,1.f);
+    const float Pitch=FMath::FRandRange(.953f,1.017f)+Pace*.053f;
+    UAudioComponent* Sound=UGameplayStatics::SpawnSound2D(this,Wave,Gain,Pitch);
+    ++Footfalls;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("VessTest")))
+        UE_LOG(LogTemp,Display,TEXT("Ward footfall %s speed=%.0f audio=%d"),*Wave->GetName(),Speed,int(Sound!=nullptr));
+#else
+    (void)Sound;
+#endif
+}
+
 void AWardPlayer::DrawHint(AHUD* HUD, UCanvas* Canvas)
 {
-    if (bTrackedPawn || !HUD || !GEngine || !GetOwner() || HUD->GetOwningPlayerController() != GetOwner()) return;
+    if (!HUD || !GEngine || !GetOwner() || HUD->GetOwningPlayerController() != GetOwner()) return;
+    if (ExitStarted>=0.) return;
+    if (bLiftBlackout)
+    {
+        if (Canvas) HUD->DrawRect(FLinearColor::Black,0,0,Canvas->SizeX,Canvas->SizeY);
+        return;
+    }
+    if (bTrackedPawn || LiftRevealStart>=0.) return;
     int32 Width, Height;
     HUD->GetOwningPlayerController()->GetViewportSize(Width,Height);
     if (Width <= 0 || Height <= 0) return;
@@ -260,17 +397,30 @@ void AWardPlayer::DrawHint(AHUD* HUD, UCanvas* Canvas)
         Caption(TEXT("VERSTECKT     [ F / A ]   Schrank verlassen"),1.44f*Y);
         return;
     }
-    if (Story.IsValid() && (Optics==EOptics::NightVision || bCameraCharging))
+    if ((bExploreOnly || Story.IsValid()) && (Optics==EOptics::NightVision || bCameraCharging))
         DrawCamera(HUD,Width,Height,Scale);
+    if (Batteries.bFinite) DrawBattery(HUD,Width,Scale);
     Bar(X-2,Y-2,4,4,Aim.IsValid()? Mint : FLinearColor(.8f,.8f,.8f,.6f));
-    if (Aim.IsValid()) Caption(FString(TEXT("[ F / A ]   ")) + Aim->Prompt(),(Aim->Kind()==EWardProp::Evidence ? 1.37f : 1.17f)*Y);
+    if (Batteries.Target.IsValid()) Caption(BatteryPrompt(),1.17f*Y);
+    else if (Aim.IsValid()) Caption(FString(TEXT("[ F / A ]   ")) + Aim->Prompt(),(Aim->Kind()==EWardProp::Evidence ? 1.37f : 1.17f)*Y);
     if (Now<HelpUntil && Now>=MessageUntil)
-        Caption(Story.IsValid()?TEXT("L  Taschenlampe    ·    N  Nachtsicht    ·    F  Benutzen    ·    TAB  Spuren    ·    SHIFT  Rennen"):
+        Caption(bExploreOnly?TEXT("L  Taschenlampe    ·    N  Nachtsicht    ·    F  Benutzen    ·    SHIFT  Rennen"):
+            Story.IsValid()?TEXT("L  Taschenlampe    ·    N  Nachtsicht    ·    F  Benutzen    ·    TAB  Spuren    ·    SHIFT  Rennen"):
             TEXT("F  Interagieren     ·     SHIFT  Rennen     ·     Im Schrank verstecken"),1.8f*Y);
 }
 
 void AWardPlayer::ToggleOptics(EOptics Mode)
 {
+    if (Batteries.bFinite && Mode!=EOptics::Off)
+    {
+        const bool bCamera=Mode==EOptics::NightVision;
+        Batteries.SelectedCamera=bCamera;
+        if ((bCamera ? CameraRemaining : Batteries.LampRemaining)<=0.)
+        {
+            BatteryNotice(bCamera ? TEXT("KAMERA   LEER") : TEXT("LAMPE   LEER"));
+            return;
+        }
+    }
     if (Mode==EOptics::NightVision && bCameraCharging) return;
     Optics=Optics==Mode ? EOptics::Off : Mode;
 }
@@ -279,6 +429,8 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
 {
     constexpr float CoreCandela=19.f;
     constexpr float SpillRatio=.115f;
+    const FVector DesktopOffset(36,17,-11.8);
+    const FRotator DesktopPose(7,-16,-9);
     if (!BeamLight)
     {
         // Both cones share a lens and aim. The diffuse rim fades sooner and
@@ -299,7 +451,7 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
             Cone->RegisterComponent();
             return Cone;
         };
-        BeamLight=MakeCone(nullptr,CoreCandela,11.f,28.f,1900.f);
+        BeamLight=MakeCone(nullptr,CoreCandela,11.f,28.f,bExploreOnly ? 2250.f : 1900.f);
         SpillLight=MakeCone(BeamLight,CoreCandela*SpillRatio,15.f,57.f,1150.f);
         // Only this controller creates an IR illuminator. A broad, soft cone
         // covers the view and still respects walls in front of the camera.
@@ -335,17 +487,33 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
         Torch->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/SourceAssets/Props/TacticalFlashlight/SM_TacticalFlashlight.SM_TacticalFlashlight")));
         Torch->RegisterComponent();
+        GripHand=NewObject<UStaticMeshComponent>(this);
+        GripHand->SetupAttachment(Torch);
+        GripHand->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        GripHand->SetCastShadow(false);
+        GripHand->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Horror/SM_TorchGrip.SM_TorchGrip")));
+        GripHand->RegisterComponent();
+        BeamLight->AttachToComponent(Torch,FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+        BeamLight->SetRelativeLocation(FVector(8.55,0,0));
         // A faint reflection on the housing keeps the silhouette readable in the blackout.
-        auto* Fill=NewObject<UPointLightComponent>(this);
-        Fill->SetupAttachment(Torch);
-        Fill->SetRelativeLocation(FVector(-6,-8,11));
-        Fill->SetCastShadows(false);
-        Fill->SetIntensityUnits(ELightUnits::Candelas);
-        Fill->SetIntensity(.009f);
-        Fill->SetLightColor(FLinearColor(.62f,.77f,.85f));
-        Fill->SetAttenuationRadius(21.f);
-        Fill->RegisterComponent();
+        // Very short bounce light for the fabric and the front metal rim.
+        // Both follow the grip and shut off along with the main beam.
+        auto AddBounce=[this](FVector Position,float Candela,float Radius)
+        {
+            auto* Fill=NewObject<UPointLightComponent>(this);
+            Fill->SetupAttachment(Torch);
+            Fill->SetRelativeLocation(Position);
+            Fill->SetCastShadows(false);
+            Fill->SetIntensityUnits(ELightUnits::Candelas);
+            Fill->SetIntensity(Candela);
+            Fill->SetLightColor(FLinearColor(.86f,.91f,.98f));
+            Fill->SetAttenuationRadius(Radius);
+            Fill->RegisterComponent();
+        };
+        AddBounce(DesktopPose.UnrotateVector(FVector(-7,-9,10)),.014f,27.f);
+        AddBounce(FVector(6.5,-5.5,5),.009f,10.f);
     }
+    const EOptics Previous=Optics;
     static const FKey QuestB(TEXT("OculusTouch_Right_B_Click"));
     static const FKey QuestY(TEXT("OculusTouch_Left_Y_Click"));
     static const FKey PicoB(TEXT("PICO_Right_B_Click"));
@@ -359,33 +527,58 @@ void AWardPlayer::UpdateTorch(APlayerController* PC, float DeltaSeconds)
     FVector Eye;
     FRotator Rotation;
     PC->GetPlayerViewPoint(Eye,Rotation);
-    const bool bEquipped=!Locker && !Story->State().bFree;
-    AdvanceCamera(DeltaSeconds,bEquipped);
+    const bool bEquipped=!Locker && (!Story.IsValid() || !Story->State().bFree);
+    if (bEquipped && Previous!=Optics && (Previous==EOptics::Torch || Optics==EOptics::Torch))
+        if (auto* Click=LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Audio/S_TorchClick.S_TorchClick")))
+            UGameplayStatics::PlaySound2D(this,Click,.39f);
+    const bool bTrackedOptics=!bTrackedPawn || Optics!=EOptics::Torch || bLampTracked;
+    AdvanceCamera(DeltaSeconds,bEquipped && bTrackedOptics && !bLiftBlackout);
+    if (Batteries.bFinite) UpdateEmergencyLed(bEquipped && !bLiftBlackout,Eye,Rotation);
     UpdateHeadsetCamera(PC,bEquipped);
     const bool bNV=bEquipped && Optics==EOptics::NightVision;
     const bool bLamp=bEquipped && Optics==EOptics::Torch;
     NightGrade->bEnabled=bNV;
     NightBeam->SetVisibility(bNV);
     if (bNV) NightBeam->SetWorldLocationAndRotation(Eye+Rotation.Vector()*6.,Rotation);
-    BeamLight->SetVisibility(bLamp);
-    SpillLight->SetVisibility(bLamp);
-    Torch->SetVisibility(bLamp && (!bTrackedPawn || bHasPointer),true);
-    const FRotator AimRotation=bHasPointer ? PointerPose.Rotator() : Rotation;
-    const FVector Origin=bHasPointer ? PointerPose.GetLocation() : Eye+Rotation.RotateVector(FVector(31,15,-14));
-    const FRotator Housing=bHasPointer ? AimRotation : (Eye+Rotation.Vector()*158-Origin).Rotation();
-    Torch->SetWorldLocationAndRotation(Origin,Housing);
-    const FVector LightAt=bHasPointer ? Origin+AimRotation.Vector()*9. : Eye+Rotation.Vector()*8.;
-    BeamLight->SetWorldLocationAndRotation(LightAt,AimRotation);
-    if (BeamLight->IsVisible())
+    USceneComponent* Parent=bTrackedPawn ? TorchController.Get() :
+        (PC->PlayerCameraManager ? PC->PlayerCameraManager->GetTransformComponent() : nullptr);
+    if (Parent && Torch->GetAttachParent()!=Parent)
     {
+        // Fix the barrel, the fist and the light to one parent. This also lets
+        // OpenXR apply its render-thread late update to the whole assembly.
+        Torch->AttachToComponent(Parent,FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+        if (bTrackedPawn)
+        {
+            Torch->SetRelativeLocationAndRotation(FVector::ZeroVector,FRotator::ZeroRotator);
+            BeamLight->SetRelativeRotation(FRotator::ZeroRotator);
+        }
+        else
+        {
+            Torch->SetRelativeLocationAndRotation(DesktopOffset,DesktopPose);
+            const FVector Lens=DesktopOffset+DesktopPose.RotateVector(BeamLight->GetRelativeLocation());
+            const FQuat LensDirection=(FVector(280,0,0)-Lens).Rotation().Quaternion();
+            BeamLight->SetRelativeRotation(DesktopPose.Quaternion().Inverse()*LensDirection);
+        }
+    }
+    const bool bHolding=bLamp && Parent && (!bTrackedPawn || bLampTracked);
+    ShowGripHand(bHolding);
+    if (Torch->IsVisible()!=bHolding) Torch->SetVisibility(bHolding,true);
+    if (bHolding)
+    {
+        const FVector LightAt=BeamLight->GetComponentLocation();
+        const FVector Forward=BeamLight->GetForwardVector();
         FHitResult Contact;
         const FCollisionQueryParams Query(SCENE_QUERY_STAT(BeamFocus),false,PC->GetPawn());
         // Keep the near field legible without sacrificing throw down the long halls.
-        GetWorld()->LineTraceSingleByChannel(Contact,LightAt,LightAt+AimRotation.Vector()*630.,ECC_Visibility,Query);
-        const float Target=Contact.bBlockingHit ? FMath::Max(.16f,CoreCandela*FMath::Square(Contact.Time)) : CoreCandela;
+        // In the rotunda the first visible steps are over ten metres past the doorway.
+        // Extend just the core's distance compensation. Keep the wide spill at its original limit.
+        const float Range=bExploreOnly ? 1120.f : 630.f;
+        GetWorld()->LineTraceSingleByChannel(Contact,LightAt,LightAt+Forward*Range,ECC_Visibility,Query);
+        const float Distance=Contact.bBlockingHit ? Contact.Distance : Range;
+        const float Target=FMath::Max(.16f,CoreCandela*FMath::Square(Distance/630.f));
         const float Brightness=FMath::FInterpTo(BeamLight->Intensity,Target,DeltaSeconds,18.f);
         BeamLight->SetIntensity(Brightness);
-        SpillLight->SetIntensity(Brightness*SpillRatio);
+        SpillLight->SetIntensity(FMath::Min(CoreCandela,Brightness)*SpillRatio);
     }
 }
 
@@ -458,4 +651,21 @@ void AWardPlayer::ReturnToEntrance(bool bOutside,int32 Slot)
         return;
     }
     UE_LOG(LogTemp,Warning,TEXT("Clinic could not place %s at the gate"),*P->GetName());
+}
+
+bool AWardPlayer::StoryInput(APlayerController* PC,FVector Origin,FVector AimDirection,bool bOtherTarget)
+{
+    if (!bExploreOnly || Locker || bLiftBlackout) return false;
+    AVessStory* Plot=AVessStory::Find(GetWorld());
+    if (!Plot || !Plot->TryAction(PC,Origin,AimDirection,bOtherTarget,false)) return false;
+    ServerStoryUse(Origin,AimDirection,bOtherTarget);
+    return true;
+}
+
+void AWardPlayer::ServerStoryUse_Implementation(FVector Origin,FVector Direction,bool bOtherTarget)
+{
+    if (Locker || GetWorld()->GetTimeSeconds()<NextUse) return;
+    if (AVessStory* Plot=AVessStory::Find(GetWorld()))
+        if (Plot->TryAction(Cast<APlayerController>(GetOwner()),Origin,Direction,bOtherTarget,true))
+            NextUse=GetWorld()->GetTimeSeconds()+.22;
 }

@@ -1,3 +1,4 @@
+#include "VessStory.h"
 #include "WardInteraction.h"
 #include "AsylumGhost.h"
 #include "ClinicLoop.h"
@@ -7,6 +8,7 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -58,6 +60,7 @@ void AWardProp::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
     DOREPLIFETIME(AWardProp, bActive);
     DOREPLIFETIME_CONDITION(AWardProp, Record, COND_InitialOnly);
     DOREPLIFETIME(AWardProp, bPower);
+    DOREPLIFETIME(AWardProp, GatePosition);
 }
 
 void AWardProp::Configure(EWardProp InType, const FVector& Lamp, float Width, bool bOn)
@@ -72,9 +75,20 @@ void AWardProp::Configure(EWardProp InType, const FVector& Lamp, float Width, bo
 void AWardProp::BeginPlay()
 {
     Super::BeginPlay();
+    if (Type==EWardProp::Lift) return;
+    bBasementCircuit=(Type==EWardProp::Generator || Type==EWardProp::Switch) &&
+        UGameplayStatics::GetCurrentLevelName(this,true)==UWardSubsystem::RotundeMap;
+    // On a joining client bPower already contains the server's current state.
+    if (bBasementCircuit && HasAuthority()) bPower=false;
+    if (Type==EWardProp::Gate)
+    {
+        BuildGate();
+        return;
+    }
     if (Type==EWardProp::Evidence || Type==EWardProp::Generator || Type==EWardProp::Exit)
     {
         BuildStoryProp();
+        if (bBasementCircuit) BuildBasementGenerator();
         SetActorTickEnabled(false);
         return;
     }
@@ -109,6 +123,11 @@ void AWardProp::BeginPlay()
 
 void AWardProp::UpdateState()
 {
+    if (bBasementCircuit && Type==EWardProp::Generator)
+    {
+        ApplyBasementPower();
+        return;
+    }
     if (Type != EWardProp::Switch || !Body->GetStaticMesh()) return;
     Light->SetVisibility(bPower && bActive);
     for (UStaticMeshComponent* Part : { Body.Get(), Fixture.Get() })
@@ -130,6 +149,12 @@ void AWardProp::UpdateState()
 void AWardProp::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (Type==EWardProp::Lift) return;
+    if (Type==EWardProp::Gate)
+    {
+        TickGate(DeltaSeconds);
+        return;
+    }
     if (Type == EWardProp::Locker)
     {
         if (bActive && !Occupant.IsValid())
@@ -166,14 +191,26 @@ void AWardProp::Tick(float DeltaSeconds)
     Body->SetRelativeRotation(Next);
 }
 
-FVector AWardProp::TargetPoint() const
+FVector AWardProp::TargetPoint(const FVector& From) const
 {
+    if (Type==EWardProp::Gate) return GripPoint(From);
     return HitBox->GetComponentLocation();
 }
 
 FVector AWardProp::GripPoint(const FVector& Hand) const
 {
     const FTransform T = Body->GetComponentTransform();
+    if (Type==EWardProp::Gate)
+    {
+        // The two brass grips sit 16 cm either side of the centre seam.
+        auto Handle=[&Hand](const FTransform& Leaf,double Side)
+        {
+            const double X=Leaf.InverseTransformPosition(Hand).X>=0 ? 20. : -23.6;
+            return Leaf.TransformPosition({X,-Side*89.25,145.});
+        };
+        const FVector L=Handle(T,1.), R=Handle(Fixture->GetComponentTransform(),-1.);
+        return FVector::DistSquared(Hand,L)<FVector::DistSquared(Hand,R) ? L : R;
+    }
     if (Type == EWardProp::Switch) return T.TransformPosition({5,0,0});
     if (Type == EWardProp::Locker) return T.TransformPosition({39,0,105});
     if (Type == EWardProp::Generator) return T.TransformPosition({60,53,100});
@@ -191,6 +228,9 @@ void AWardProp::SetHeadsetView(bool bRoomScale)
 
 FString AWardProp::Prompt() const
 {
+    if (AVessStory* Plot=AVessStory::Find(GetWorld()); Plot && Plot->Locked(this))
+        return Type==EWardProp::Generator ? (bPower?TEXT("Notstrom aktiv"):TEXT("Kein Kontakt")):TEXT("Verschlossen");
+    if (Type==EWardProp::Gate) return bActive ? TEXT("Eingangstor schließen") : TEXT("Ausgang · Tor öffnen");
     if (Type==EWardProp::Generator) return bPower ? TEXT("Generator abstellen") : TEXT("Generator starten");
     if (Type==EWardProp::Exit) return TEXT("Zum Ausgang");
     if (Type==EWardProp::Evidence)
@@ -199,7 +239,8 @@ FString AWardProp::Prompt() const
             return TEXT("Erneut lesen");
         return Record==8 ? TEXT("Namen vorlesen") : TEXT("Spur untersuchen");
     }
-    if (Type==EWardProp::Switch && !bPower) return TEXT("Kein Strom  /  Generator am Eingang");
+    if (Type==EWardProp::Switch && !bPower)
+        return bBasementCircuit ? TEXT("Kein Strom") : TEXT("Kein Strom  /  Generator am Eingang");
     if (Type == EWardProp::Door) return bActive ? TEXT("Tür schließen") : TEXT("Tür öffnen");
     if (Type == EWardProp::Switch) return bActive ? TEXT("Licht ausschalten") : TEXT("Licht einschalten");
     return bActive ? TEXT("Schrank belegt") : TEXT("Im Schrank verstecken");
@@ -208,6 +249,18 @@ FString AWardProp::Prompt() const
 bool AWardProp::Use(APawn* User)
 {
     if (!HasAuthority() || !User) return false;
+    AVessStory* Plot=AVessStory::Find(GetWorld());
+    if (Plot && Plot->Locked(this)) return false;
+    if (Type==EWardProp::Generator && bBasementCircuit)
+    {
+        const double Now=GetWorld()->GetTimeSeconds();
+        if (Now<CooldownUntil) return false;
+        CooldownUntil=Now+.4;
+        SetPower(!bPower);
+        if (bPower && Plot) Plot->Powered();
+        PlayUseSound(bPower);
+        return true;
+    }
     if (Type==EWardProp::Generator || Type==EWardProp::Exit || Type==EWardProp::Evidence)
     {
         auto* S=AClinicLoop::Find(GetWorld());
@@ -228,7 +281,7 @@ bool AWardProp::Use(APawn* User)
     else
     {
         if (Now < CooldownUntil) return false;
-        CooldownUntil = Now + (Type == EWardProp::Door ? .65 : .2);
+        CooldownUntil = Now + (Type==EWardProp::Gate ? 1.25 : Type==EWardProp::Door ? .65 : .2);
         if (Type == EWardProp::Door && !bActive)
         {
             // Opening away from the player keeps the capsule clear of the moving leaf.
@@ -237,23 +290,30 @@ bool AWardProp::Use(APawn* User)
     }
     bActive = !bActive;
     UpdateState();
-    PlayUseSound();
+    PlayUseSound(bActive);
     ForceNetUpdate();
     return true;
 }
 
-void AWardProp::PlayUseSound_Implementation()
+void AWardProp::PlayUseSound_Implementation(bool bOpening)
 {
     if (GetNetMode() == NM_DedicatedServer) return;
-    const TCHAR* Path = Type == EWardProp::Door ? TEXT("/Game/Horror/Audio/S_Hinge.S_Hinge")
-        : Type == EWardProp::Locker ? TEXT("/Game/Horror/Audio/S_Locker.S_Locker")
-        : TEXT("/Game/Horror/Audio/S_Switch.S_Switch");
-    if (auto* Sound = LoadObject<USoundWave>(nullptr,Path))
+    if (Type==EWardProp::Generator && StartSound.IsValid()) StartSound->FadeOut(.12f,0.f);
+    const TCHAR* Take=(Type==EWardProp::Door || Type==EWardProp::Gate) ? (bOpening ? TEXT("S_Hinge") : TEXT("S_DoorClose")) :
+        Type==EWardProp::Generator ? (bOpening ? TEXT("S_Diesel") : TEXT("S_SwitchOff")) :
+        Type==EWardProp::Locker ? (bOpening ? TEXT("S_Locker") : TEXT("S_LockerClose")) :
+        (bOpening ? TEXT("S_Switch") : TEXT("S_SwitchOff"));
+    const FString Path=FString::Printf(TEXT("/Game/Horror/Audio/%s.%s"),Take,Take);
+    if (auto* Sound = LoadObject<USoundWave>(nullptr,*Path))
     {
         const FVector View = UGameplayStatics::GetPlayerCameraManager(this,0)
             ? UGameplayStatics::GetPlayerCameraManager(this,0)->GetCameraLocation() : TargetPoint();
-        const float Volume = FMath::Clamp(1.f - float(FVector::Distance(View, TargetPoint())) / 1150.f, 0.f, 1.f);
-        if (Volume > 0) UGameplayStatics::PlaySoundAtLocation(this, Sound, TargetPoint(), Volume, bActive ? 1.f : .92f);
+        const FVector At=TargetPoint(View);
+        const float Volume = FMath::Clamp(1.f - float(FVector::Distance(View, At)) / 1150.f, 0.f, 1.f);
+        if (Volume<=0) return;
+        if (Type==EWardProp::Generator && bOpening)
+            StartSound=UGameplayStatics::SpawnSoundAtLocation(this,Sound,At,FRotator::ZeroRotator,Volume);
+        else UGameplayStatics::PlaySoundAtLocation(this, Sound, At, Volume);
     }
 }
 

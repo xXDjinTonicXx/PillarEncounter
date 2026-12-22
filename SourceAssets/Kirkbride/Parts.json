@@ -1,0 +1,3282 @@
+{
+  "SM_Court": [
+    {
+      "asset": "SM_Court_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        -26.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Pflaster",
+      "label": "Pflaster",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        -1.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Zaun",
+      "label": "Zaun",
+      "light": false,
+      "offset": [
+        0.0,
+        1190.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Zaun_02",
+      "label": "Zaun_02",
+      "light": false,
+      "offset": [
+        -1190.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Zaun_03",
+      "label": "Zaun_03",
+      "light": false,
+      "offset": [
+        0.0,
+        -1190.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Zaun_04",
+      "label": "Zaun_04",
+      "light": false,
+      "offset": [
+        1190.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Eckpfeiler",
+      "label": "Eckpfeiler",
+      "light": false,
+      "offset": [
+        -1190.0,
+        -1190.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Eckpfeiler_02",
+      "label": "Eckpfeiler_02",
+      "light": false,
+      "offset": [
+        -1190.0,
+        1190.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Eckpfeiler_03",
+      "label": "Eckpfeiler_03",
+      "light": false,
+      "offset": [
+        1190.0,
+        -1190.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Eckpfeiler_04",
+      "label": "Eckpfeiler_04",
+      "light": false,
+      "offset": [
+        1190.0,
+        1190.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum",
+      "label": "Baum",
+      "light": false,
+      "offset": [
+        -1103.80875,
+        -656.70917,
+        -3.38047
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_02",
+      "label": "Baum_02",
+      "light": false,
+      "offset": [
+        -595.82285,
+        -787.87164,
+        -5.69286
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_03",
+      "label": "Baum_03",
+      "light": false,
+      "offset": [
+        -340.91319,
+        -446.87294,
+        -3.51824
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_04",
+      "label": "Baum_04",
+      "light": false,
+      "offset": [
+        181.02161,
+        -561.10226,
+        -2.86762
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_05",
+      "label": "Baum_05",
+      "light": false,
+      "offset": [
+        570.62044,
+        -741.42401,
+        -6.1847
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_06",
+      "label": "Baum_06",
+      "light": false,
+      "offset": [
+        815.09338,
+        -514.11688,
+        -6.71613
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_07",
+      "label": "Baum_07",
+      "light": false,
+      "offset": [
+        -996.68411,
+        803.41699,
+        -3.82227
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_08",
+      "label": "Baum_08",
+      "light": false,
+      "offset": [
+        -671.42502,
+        562.45312,
+        -4.22404
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_09",
+      "label": "Baum_09",
+      "light": false,
+      "offset": [
+        -301.3298,
+        901.37885,
+        -5.18099
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_10",
+      "label": "Baum_10",
+      "light": false,
+      "offset": [
+        214.97084,
+        974.75488,
+        -3.68392
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_11",
+      "label": "Baum_11",
+      "light": false,
+      "offset": [
+        501.12344,
+        900.11166,
+        -5.62119
+      ]
+    },
+    {
+      "asset": "SM_Court_Baum_12",
+      "label": "Baum_12",
+      "light": false,
+      "offset": [
+        941.63397,
+        797.58832,
+        -5.27694
+      ]
+    }
+  ],
+  "SM_EndLight": [
+    {
+      "asset": "SM_EndLight_Fensterwand_Links",
+      "label": "Fensterwand_Links",
+      "light": false,
+      "offset": [
+        -157.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Fensterwand_Rechts",
+      "label": "Fensterwand_Rechts",
+      "light": false,
+      "offset": [
+        157.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Bruestung",
+      "label": "Bruestung",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Fenstersturz",
+      "label": "Fenstersturz",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        337.0
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Fensterbank",
+      "label": "Fensterbank",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        65.5
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Glas",
+      "label": "Glas",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        71.0
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Fenstergitter",
+      "label": "Fenstergitter",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        70.5
+      ]
+    },
+    {
+      "asset": "SM_EndLight_Fensterbogen",
+      "label": "Fensterbogen",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        70.5
+      ]
+    }
+  ],
+  "SM_Gallery": [
+    {
+      "asset": "SM_Gallery_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Bodenfries",
+      "label": "Bodenfries",
+      "light": false,
+      "offset": [
+        0.0,
+        -160.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Rohrleitung",
+      "label": "Rohrleitung",
+      "light": false,
+      "offset": [
+        0.0,
+        -166.48769,
+        330.09848
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Deckenleiste",
+      "label": "Deckenleiste",
+      "light": false,
+      "offset": [
+        0.0,
+        -121.0,
+        367.5
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Bodenfries_02",
+      "label": "Bodenfries_02",
+      "light": false,
+      "offset": [
+        0.0,
+        160.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Rohrleitung_02",
+      "label": "Rohrleitung_02",
+      "light": false,
+      "offset": [
+        0.0,
+        166.48769,
+        330.09848
+      ]
+    },
+    {
+      "asset": "SM_Gallery_Deckenleiste_02",
+      "label": "Deckenleiste_02",
+      "light": false,
+      "offset": [
+        0.0,
+        121.0,
+        367.5
+      ]
+    }
+  ],
+  "SM_Link": [
+    {
+      "asset": "SM_Link_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Querbalken",
+      "label": "Querbalken",
+      "light": false,
+      "offset": [
+        0.0,
+        -520.0,
+        355.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Querbalken_02",
+      "label": "Querbalken_02",
+      "light": false,
+      "offset": [
+        0.0,
+        -260.0,
+        355.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Querbalken_03",
+      "label": "Querbalken_03",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        355.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Querbalken_04",
+      "label": "Querbalken_04",
+      "light": false,
+      "offset": [
+        0.0,
+        260.0,
+        355.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Querbalken_05",
+      "label": "Querbalken_05",
+      "light": false,
+      "offset": [
+        0.0,
+        520.0,
+        355.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Bodenfries",
+      "label": "Bodenfries",
+      "light": false,
+      "offset": [
+        -243.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Link_Bodenfries_02",
+      "label": "Bodenfries_02",
+      "light": false,
+      "offset": [
+        243.0,
+        -0.0,
+        0.0
+      ]
+    }
+  ],
+  "SM_MainGate": [
+    {
+      "asset": "SM_MainGate_Schwelle",
+      "label": "Schwelle",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_MainGate_Torfluegel_Rechts",
+      "label": "Torfluegel_Rechts",
+      "light": false,
+      "offset": [
+        12.1,
+        -105.25,
+        2.0
+      ]
+    },
+    {
+      "asset": "SM_MainGate_Torpfosten",
+      "label": "Torpfosten",
+      "light": false,
+      "offset": [
+        10.0,
+        -225.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_MainGate_Torfluegel_Links",
+      "label": "Torfluegel_Links",
+      "light": false,
+      "offset": [
+        12.1,
+        105.25,
+        2.0
+      ]
+    },
+    {
+      "asset": "SM_MainGate_Torpfosten_02",
+      "label": "Torpfosten_02",
+      "light": false,
+      "offset": [
+        10.0,
+        225.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_MainGate_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        15.0,
+        -0.0,
+        364.0
+      ]
+    }
+  ],
+  "SM_Parlour": [
+    {
+      "asset": "SM_Parlour_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        235.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        235.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Flurwand_Links",
+      "label": "Flurwand_Links",
+      "light": false,
+      "offset": [
+        -197.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Flurwand_Rechts",
+      "label": "Flurwand_Rechts",
+      "light": false,
+      "offset": [
+        197.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        325.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Tuerrahmen",
+      "label": "Tuerrahmen",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Durchgangsbogen",
+      "label": "Durchgangsbogen",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Fensterwand_Links",
+      "label": "Fensterwand_Links",
+      "light": false,
+      "offset": [
+        -169.5,
+        470.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Fensterwand_Rechts",
+      "label": "Fensterwand_Rechts",
+      "light": false,
+      "offset": [
+        169.5,
+        470.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Bruestung",
+      "label": "Bruestung",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Fenstersturz",
+      "label": "Fenstersturz",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        337.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Fensterbank",
+      "label": "Fensterbank",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        65.5
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Glas",
+      "label": "Glas",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        71.0
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Fenstergitter",
+      "label": "Fenstergitter",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        70.5
+      ]
+    },
+    {
+      "asset": "SM_Parlour_Fensterbogen",
+      "label": "Fensterbogen",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        70.5
+      ]
+    }
+  ],
+  "SM_Passage": [
+    {
+      "asset": "SM_Passage_Wand_Links",
+      "label": "Wand_Links",
+      "light": false,
+      "offset": [
+        -152.75,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Passage_Wandleisten",
+      "label": "Wandleisten",
+      "light": false,
+      "offset": [
+        -152.25,
+        -0.0,
+        0.5
+      ]
+    },
+    {
+      "asset": "SM_Passage_Handlauf",
+      "label": "Handlauf",
+      "light": false,
+      "offset": [
+        -149.75,
+        -13.07722,
+        84.0
+      ]
+    },
+    {
+      "asset": "SM_Passage_Handlauf_02",
+      "label": "Handlauf_02",
+      "light": false,
+      "offset": [
+        -149.75,
+        13.07722,
+        84.0
+      ]
+    },
+    {
+      "asset": "SM_Passage_Wand_Rechts",
+      "label": "Wand_Rechts",
+      "light": false,
+      "offset": [
+        152.75,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Passage_Wandleisten_02",
+      "label": "Wandleisten_02",
+      "light": false,
+      "offset": [
+        152.25,
+        -0.0,
+        0.5
+      ]
+    },
+    {
+      "asset": "SM_Passage_Handlauf_03",
+      "label": "Handlauf_03",
+      "light": false,
+      "offset": [
+        149.75,
+        -13.07722,
+        84.0
+      ]
+    },
+    {
+      "asset": "SM_Passage_Handlauf_04",
+      "label": "Handlauf_04",
+      "light": false,
+      "offset": [
+        149.75,
+        13.07722,
+        84.0
+      ]
+    },
+    {
+      "asset": "SM_Passage_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        250.5
+      ]
+    },
+    {
+      "asset": "SM_Passage_Rahmen",
+      "label": "Rahmen",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    }
+  ],
+  "SM_Reception": [
+    {
+      "asset": "SM_Reception_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        535.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Seitenwand",
+      "label": "Seitenwand",
+      "light": false,
+      "offset": [
+        -800.0,
+        -515.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Seitenwand_02",
+      "label": "Seitenwand_02",
+      "light": false,
+      "offset": [
+        -800.0,
+        515.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        -800.0,
+        -0.0,
+        381.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Bodenfries",
+      "label": "Bodenfries",
+      "light": false,
+      "offset": [
+        -10.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Saeule",
+      "label": "Saeule",
+      "light": false,
+      "offset": [
+        -486.0,
+        -315.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Saeule_02",
+      "label": "Saeule_02",
+      "light": false,
+      "offset": [
+        -486.0,
+        315.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Quertraeger",
+      "label": "Quertraeger",
+      "light": false,
+      "offset": [
+        0.0,
+        -315.0,
+        463.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Laengstraeger",
+      "label": "Laengstraeger",
+      "light": false,
+      "offset": [
+        -486.0,
+        -0.0,
+        463.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Fensterwand",
+      "label": "Fensterwand",
+      "light": false,
+      "offset": [
+        -533.33333,
+        -820.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Fensterwand_02",
+      "label": "Fensterwand_02",
+      "light": false,
+      "offset": [
+        0.0,
+        -820.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Fensterwand_03",
+      "label": "Fensterwand_03",
+      "light": false,
+      "offset": [
+        533.33333,
+        -820.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Fensterwand_04",
+      "label": "Fensterwand_04",
+      "light": false,
+      "offset": [
+        -533.33333,
+        820.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Treppenportal",
+      "label": "Treppenportal",
+      "light": false,
+      "offset": [
+        0.0,
+        816.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Fensterwand_05",
+      "label": "Fensterwand_05",
+      "light": false,
+      "offset": [
+        533.33333,
+        820.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Seitenwand_03",
+      "label": "Seitenwand_03",
+      "light": false,
+      "offset": [
+        800.0,
+        -515.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Seitenwand_04",
+      "label": "Seitenwand_04",
+      "light": false,
+      "offset": [
+        800.0,
+        515.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Sturz_02",
+      "label": "Sturz_02",
+      "light": false,
+      "offset": [
+        800.0,
+        -0.0,
+        381.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Bodenfries_02",
+      "label": "Bodenfries_02",
+      "light": false,
+      "offset": [
+        10.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Saeule_03",
+      "label": "Saeule_03",
+      "light": false,
+      "offset": [
+        486.0,
+        -315.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Saeule_04",
+      "label": "Saeule_04",
+      "light": false,
+      "offset": [
+        486.0,
+        315.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Quertraeger_02",
+      "label": "Quertraeger_02",
+      "light": false,
+      "offset": [
+        0.0,
+        315.0,
+        463.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Laengstraeger_02",
+      "label": "Laengstraeger_02",
+      "light": false,
+      "offset": [
+        486.0,
+        -0.0,
+        463.0
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste",
+      "label": "Deckenleiste",
+      "light": false,
+      "offset": [
+        -716.0,
+        -0.0,
+        514.25
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste_02",
+      "label": "Deckenleiste_02",
+      "light": false,
+      "offset": [
+        -244.0,
+        -0.0,
+        514.25
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste_03",
+      "label": "Deckenleiste_03",
+      "light": false,
+      "offset": [
+        244.0,
+        -0.0,
+        514.25
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste_04",
+      "label": "Deckenleiste_04",
+      "light": false,
+      "offset": [
+        716.0,
+        -0.0,
+        514.25
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste_05",
+      "label": "Deckenleiste_05",
+      "light": false,
+      "offset": [
+        0.0,
+        -599.0,
+        513.5
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste_06",
+      "label": "Deckenleiste_06",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        513.5
+      ]
+    },
+    {
+      "asset": "SM_Reception_Deckenleiste_07",
+      "label": "Deckenleiste_07",
+      "light": false,
+      "offset": [
+        0.0,
+        599.0,
+        513.5
+      ]
+    }
+  ],
+  "SM_Rib": [
+    {
+      "asset": "SM_Rib_Pfeiler",
+      "label": "Pfeiler",
+      "light": false,
+      "offset": [
+        -193.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Rib_Pfeiler_02",
+      "label": "Pfeiler_02",
+      "light": false,
+      "offset": [
+        193.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Rib_Gewoelbe",
+      "label": "Gewoelbe",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        292.0
+      ]
+    }
+  ],
+  "SM_Room": [
+    {
+      "asset": "SM_Room_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        235.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        235.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Flurwand_Links",
+      "label": "Flurwand_Links",
+      "light": false,
+      "offset": [
+        -142.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Flurwand_Rechts",
+      "label": "Flurwand_Rechts",
+      "light": false,
+      "offset": [
+        142.5,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        226.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Tuerrahmen",
+      "label": "Tuerrahmen",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Lueftung_und_Schild",
+      "label": "Lueftung_und_Schild",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        227.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Fensterwand_Links",
+      "label": "Fensterwand_Links",
+      "light": false,
+      "offset": [
+        -169.5,
+        470.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Fensterwand_Rechts",
+      "label": "Fensterwand_Rechts",
+      "light": false,
+      "offset": [
+        169.5,
+        470.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Bruestung",
+      "label": "Bruestung",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Fenstersturz",
+      "label": "Fenstersturz",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        337.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Fensterbank",
+      "label": "Fensterbank",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        65.5
+      ]
+    },
+    {
+      "asset": "SM_Room_Glas",
+      "label": "Glas",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        71.0
+      ]
+    },
+    {
+      "asset": "SM_Room_Fenstergitter",
+      "label": "Fenstergitter",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        70.5
+      ]
+    },
+    {
+      "asset": "SM_Room_Fensterbogen",
+      "label": "Fensterbogen",
+      "light": false,
+      "offset": [
+        0.0,
+        470.0,
+        70.5
+      ]
+    }
+  ],
+  "SM_Service": [
+    {
+      "asset": "SM_Service_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        -4700.0,
+        1955.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        -4700.0,
+        1955.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand",
+      "label": "Wand",
+      "light": false,
+      "offset": [
+        -4400.0,
+        1955.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_02",
+      "label": "Wand_02",
+      "light": false,
+      "offset": [
+        -5000.0,
+        1955.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_03",
+      "label": "Wand_03",
+      "light": false,
+      "offset": [
+        -4534.0,
+        1510.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken",
+      "label": "Balken",
+      "light": false,
+      "offset": [
+        -4700.0,
+        1510.0,
+        354.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_04",
+      "label": "Wand_04",
+      "light": false,
+      "offset": [
+        -4866.0,
+        1993.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_02",
+      "label": "Balken_02",
+      "light": false,
+      "offset": [
+        -4700.0,
+        1993.0,
+        354.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_05",
+      "label": "Wand_05",
+      "light": false,
+      "offset": [
+        -4534.0,
+        2476.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_03",
+      "label": "Balken_03",
+      "light": false,
+      "offset": [
+        -4700.0,
+        2476.0,
+        354.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand",
+      "label": "Fensterwand",
+      "light": false,
+      "offset": [
+        -5000.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_06",
+      "label": "Wand_06",
+      "light": false,
+      "offset": [
+        -2195.5,
+        2800.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Boden_02",
+      "label": "Boden_02",
+      "light": false,
+      "offset": [
+        4700.0,
+        1955.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Decke_02",
+      "label": "Decke_02",
+      "light": false,
+      "offset": [
+        4700.0,
+        1955.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_07",
+      "label": "Wand_07",
+      "light": false,
+      "offset": [
+        4400.0,
+        1955.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_08",
+      "label": "Wand_08",
+      "light": false,
+      "offset": [
+        5000.0,
+        1955.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_09",
+      "label": "Wand_09",
+      "light": false,
+      "offset": [
+        4866.0,
+        1510.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_04",
+      "label": "Balken_04",
+      "light": false,
+      "offset": [
+        4700.0,
+        1510.0,
+        354.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_10",
+      "label": "Wand_10",
+      "light": false,
+      "offset": [
+        4534.0,
+        1993.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_05",
+      "label": "Balken_05",
+      "light": false,
+      "offset": [
+        4700.0,
+        1993.0,
+        354.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_11",
+      "label": "Wand_11",
+      "light": false,
+      "offset": [
+        4866.0,
+        2476.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_06",
+      "label": "Balken_06",
+      "light": false,
+      "offset": [
+        4700.0,
+        2476.0,
+        354.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_02",
+      "label": "Fensterwand_02",
+      "light": false,
+      "offset": [
+        5000.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_12",
+      "label": "Wand_12",
+      "light": false,
+      "offset": [
+        2195.5,
+        2800.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Boden_03",
+      "label": "Boden_03",
+      "light": false,
+      "offset": [
+        0.0,
+        3320.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Decke_03",
+      "label": "Decke_03",
+      "light": false,
+      "offset": [
+        0.0,
+        3320.0,
+        380.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_03",
+      "label": "Fensterwand_03",
+      "light": false,
+      "offset": [
+        -4732.3421,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_07",
+      "label": "Balken_07",
+      "light": false,
+      "offset": [
+        -4736.84211,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_13",
+      "label": "Wand_13",
+      "light": false,
+      "offset": [
+        -4210.52632,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_08",
+      "label": "Balken_08",
+      "light": false,
+      "offset": [
+        -4210.52632,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_14",
+      "label": "Wand_14",
+      "light": false,
+      "offset": [
+        -3684.21053,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_09",
+      "label": "Balken_09",
+      "light": false,
+      "offset": [
+        -3684.21053,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_04",
+      "label": "Fensterwand_04",
+      "light": false,
+      "offset": [
+        -3157.89474,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_10",
+      "label": "Balken_10",
+      "light": false,
+      "offset": [
+        -3157.89474,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_15",
+      "label": "Wand_15",
+      "light": false,
+      "offset": [
+        -2631.57895,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_11",
+      "label": "Balken_11",
+      "light": false,
+      "offset": [
+        -2631.57895,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_16",
+      "label": "Wand_16",
+      "light": false,
+      "offset": [
+        -2105.26316,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_12",
+      "label": "Balken_12",
+      "light": false,
+      "offset": [
+        -2105.26316,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_05",
+      "label": "Fensterwand_05",
+      "light": false,
+      "offset": [
+        -1578.94737,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_13",
+      "label": "Balken_13",
+      "light": false,
+      "offset": [
+        -1578.94737,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_17",
+      "label": "Wand_17",
+      "light": false,
+      "offset": [
+        -1052.63158,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_14",
+      "label": "Balken_14",
+      "light": false,
+      "offset": [
+        -1052.63158,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_18",
+      "label": "Wand_18",
+      "light": false,
+      "offset": [
+        -526.31579,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_15",
+      "label": "Balken_15",
+      "light": false,
+      "offset": [
+        -526.31579,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_06",
+      "label": "Fensterwand_06",
+      "light": false,
+      "offset": [
+        0.0,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_16",
+      "label": "Balken_16",
+      "light": false,
+      "offset": [
+        0.0,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_19",
+      "label": "Wand_19",
+      "light": false,
+      "offset": [
+        526.31579,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_17",
+      "label": "Balken_17",
+      "light": false,
+      "offset": [
+        526.31579,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_20",
+      "label": "Wand_20",
+      "light": false,
+      "offset": [
+        1052.63158,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_18",
+      "label": "Balken_18",
+      "light": false,
+      "offset": [
+        1052.63158,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_07",
+      "label": "Fensterwand_07",
+      "light": false,
+      "offset": [
+        1578.94737,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_19",
+      "label": "Balken_19",
+      "light": false,
+      "offset": [
+        1578.94737,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_21",
+      "label": "Wand_21",
+      "light": false,
+      "offset": [
+        2105.26316,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_20",
+      "label": "Balken_20",
+      "light": false,
+      "offset": [
+        2105.26316,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_22",
+      "label": "Wand_22",
+      "light": false,
+      "offset": [
+        2631.57895,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_21",
+      "label": "Balken_21",
+      "light": false,
+      "offset": [
+        2631.57895,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_08",
+      "label": "Fensterwand_08",
+      "light": false,
+      "offset": [
+        3157.89474,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_22",
+      "label": "Balken_22",
+      "light": false,
+      "offset": [
+        3157.89474,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_23",
+      "label": "Wand_23",
+      "light": false,
+      "offset": [
+        3684.21053,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_23",
+      "label": "Balken_23",
+      "light": false,
+      "offset": [
+        3684.21053,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_24",
+      "label": "Wand_24",
+      "light": false,
+      "offset": [
+        4210.52632,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_24",
+      "label": "Balken_24",
+      "light": false,
+      "offset": [
+        4210.52632,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Fensterwand_09",
+      "label": "Fensterwand_09",
+      "light": false,
+      "offset": [
+        4732.3421,
+        3840.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Balken_25",
+      "label": "Balken_25",
+      "light": false,
+      "offset": [
+        4736.84211,
+        3320.0,
+        356.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_25",
+      "label": "Wand_25",
+      "light": false,
+      "offset": [
+        -3660.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_26",
+      "label": "Wand_26",
+      "light": false,
+      "offset": [
+        -4058.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_27",
+      "label": "Wand_27",
+      "light": false,
+      "offset": [
+        -3262.0,
+        3655.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_28",
+      "label": "Wand_28",
+      "light": false,
+      "offset": [
+        -2440.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_29",
+      "label": "Wand_29",
+      "light": false,
+      "offset": [
+        -2042.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_30",
+      "label": "Wand_30",
+      "light": false,
+      "offset": [
+        -2838.0,
+        3655.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_31",
+      "label": "Wand_31",
+      "light": false,
+      "offset": [
+        -1220.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_32",
+      "label": "Wand_32",
+      "light": false,
+      "offset": [
+        -1618.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_33",
+      "label": "Wand_33",
+      "light": false,
+      "offset": [
+        -822.0,
+        3655.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_34",
+      "label": "Wand_34",
+      "light": false,
+      "offset": [
+        0.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_35",
+      "label": "Wand_35",
+      "light": false,
+      "offset": [
+        398.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_36",
+      "label": "Wand_36",
+      "light": false,
+      "offset": [
+        -398.0,
+        3655.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_37",
+      "label": "Wand_37",
+      "light": false,
+      "offset": [
+        1220.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_38",
+      "label": "Wand_38",
+      "light": false,
+      "offset": [
+        822.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_39",
+      "label": "Wand_39",
+      "light": false,
+      "offset": [
+        1618.0,
+        3655.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_40",
+      "label": "Wand_40",
+      "light": false,
+      "offset": [
+        2440.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_41",
+      "label": "Wand_41",
+      "light": false,
+      "offset": [
+        2838.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_42",
+      "label": "Wand_42",
+      "light": false,
+      "offset": [
+        2042.0,
+        3655.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_43",
+      "label": "Wand_43",
+      "light": false,
+      "offset": [
+        3660.0,
+        3320.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_44",
+      "label": "Wand_44",
+      "light": false,
+      "offset": [
+        3262.0,
+        2984.5,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Service_Wand_45",
+      "label": "Wand_45",
+      "light": false,
+      "offset": [
+        4058.0,
+        3655.5,
+        0.0
+      ]
+    }
+  ],
+  "SM_Spine": [
+    {
+      "asset": "SM_Spine_Trennwand",
+      "label": "Trennwand",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Spine_Wandleisten",
+      "label": "Wandleisten",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.5
+      ]
+    },
+    {
+      "asset": "SM_Spine_Handlauf",
+      "label": "Handlauf",
+      "light": false,
+      "offset": [
+        0.0,
+        -13.07722,
+        84.0
+      ]
+    },
+    {
+      "asset": "SM_Spine_Handlauf_02",
+      "label": "Handlauf_02",
+      "light": false,
+      "offset": [
+        0.0,
+        13.07722,
+        84.0
+      ]
+    }
+  ],
+  "SM_StairHall": [
+    {
+      "asset": "SM_StairHall_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        864.0,
+        -16.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Treppenlauf",
+      "label": "Treppenlauf",
+      "light": false,
+      "offset": [
+        0.0,
+        1484.0,
+        -7.33333
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Gelaender",
+      "label": "Gelaender",
+      "light": false,
+      "offset": [
+        -199.0,
+        1452.0,
+        16.66667
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Handlauf",
+      "label": "Handlauf",
+      "light": false,
+      "offset": [
+        -199.0,
+        1480.00003,
+        94.78631
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand",
+      "label": "Wand",
+      "light": false,
+      "offset": [
+        -240.0,
+        1440.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fenster",
+      "label": "Fenster",
+      "light": false,
+      "offset": [
+        -220.25,
+        1060.0,
+        133.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fenster_02",
+      "label": "Fenster_02",
+      "light": false,
+      "offset": [
+        -220.25,
+        1450.0,
+        327.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fenster_03",
+      "label": "Fenster_03",
+      "light": false,
+      "offset": [
+        -220.25,
+        1840.0,
+        521.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Gelaender_02",
+      "label": "Gelaender_02",
+      "light": false,
+      "offset": [
+        199.0,
+        1452.0,
+        16.66667
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Handlauf_02",
+      "label": "Handlauf_02",
+      "light": false,
+      "offset": [
+        199.0,
+        1480.00003,
+        94.78631
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_02",
+      "label": "Wand_02",
+      "light": false,
+      "offset": [
+        240.0,
+        1440.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fenster_04",
+      "label": "Fenster_04",
+      "light": false,
+      "offset": [
+        220.25,
+        1060.0,
+        133.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fenster_05",
+      "label": "Fenster_05",
+      "light": false,
+      "offset": [
+        220.25,
+        1450.0,
+        327.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fenster_06",
+      "label": "Fenster_06",
+      "light": false,
+      "offset": [
+        220.25,
+        1840.0,
+        521.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        1440.0,
+        1010.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        0.0,
+        826.0,
+        532.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Boden_02",
+      "label": "Boden_02",
+      "light": false,
+      "offset": [
+        1200.0,
+        2300.0,
+        576.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Decke_02",
+      "label": "Decke_02",
+      "light": false,
+      "offset": [
+        1200.0,
+        2300.0,
+        1010.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fensterwand",
+      "label": "Fensterwand",
+      "light": false,
+      "offset": [
+        -240.0,
+        2300.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fensterwand_02",
+      "label": "Fensterwand_02",
+      "light": false,
+      "offset": [
+        2640.0,
+        2300.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_03",
+      "label": "Wand_03",
+      "light": false,
+      "offset": [
+        360.0,
+        2060.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_04",
+      "label": "Wand_04",
+      "light": false,
+      "offset": [
+        1560.0,
+        2060.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Boden_03",
+      "label": "Boden_03",
+      "light": false,
+      "offset": [
+        720.0,
+        705.0,
+        576.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Decke_03",
+      "label": "Decke_03",
+      "light": false,
+      "offset": [
+        720.0,
+        705.0,
+        1010.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_05",
+      "label": "Wand_05",
+      "light": false,
+      "offset": [
+        480.0,
+        705.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_06",
+      "label": "Wand_06",
+      "light": false,
+      "offset": [
+        960.0,
+        930.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_07",
+      "label": "Wand_07",
+      "light": false,
+      "offset": [
+        840.0,
+        -650.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_08",
+      "label": "Wand_08",
+      "light": false,
+      "offset": [
+        1080.0,
+        -200.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_09",
+      "label": "Wand_09",
+      "light": false,
+      "offset": [
+        1075.5,
+        -600.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Boden_04",
+      "label": "Boden_04",
+      "light": false,
+      "offset": [
+        1080.0,
+        -400.0,
+        576.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Decke_04",
+      "label": "Decke_04",
+      "light": false,
+      "offset": [
+        1080.0,
+        -400.0,
+        1010.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_10",
+      "label": "Wand_10",
+      "light": false,
+      "offset": [
+        578.0,
+        180.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken",
+      "label": "Balken",
+      "light": false,
+      "offset": [
+        720.0,
+        180.0,
+        980.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_11",
+      "label": "Wand_11",
+      "light": false,
+      "offset": [
+        860.5,
+        670.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_02",
+      "label": "Balken_02",
+      "light": false,
+      "offset": [
+        720.0,
+        670.0,
+        980.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_12",
+      "label": "Wand_12",
+      "light": false,
+      "offset": [
+        578.0,
+        1160.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_03",
+      "label": "Balken_03",
+      "light": false,
+      "offset": [
+        720.0,
+        1160.0,
+        980.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_13",
+      "label": "Wand_13",
+      "light": false,
+      "offset": [
+        860.5,
+        1650.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_04",
+      "label": "Balken_04",
+      "light": false,
+      "offset": [
+        720.0,
+        1650.0,
+        980.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fensterwand_03",
+      "label": "Fensterwand_03",
+      "light": false,
+      "offset": [
+        4.5,
+        2540.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_05",
+      "label": "Balken_05",
+      "light": false,
+      "offset": [
+        0.0,
+        2300.0,
+        982.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_14",
+      "label": "Wand_14",
+      "light": false,
+      "offset": [
+        480.0,
+        2540.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_06",
+      "label": "Balken_06",
+      "light": false,
+      "offset": [
+        480.0,
+        2300.0,
+        982.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fensterwand_04",
+      "label": "Fensterwand_04",
+      "light": false,
+      "offset": [
+        960.0,
+        2540.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_07",
+      "label": "Balken_07",
+      "light": false,
+      "offset": [
+        960.0,
+        2300.0,
+        982.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_15",
+      "label": "Wand_15",
+      "light": false,
+      "offset": [
+        1440.0,
+        2540.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_08",
+      "label": "Balken_08",
+      "light": false,
+      "offset": [
+        1440.0,
+        2300.0,
+        982.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Fensterwand_05",
+      "label": "Fensterwand_05",
+      "light": false,
+      "offset": [
+        1920.0,
+        2540.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_09",
+      "label": "Balken_09",
+      "light": false,
+      "offset": [
+        1920.0,
+        2300.0,
+        982.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_16",
+      "label": "Wand_16",
+      "light": false,
+      "offset": [
+        2395.5,
+        2540.0,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Balken_10",
+      "label": "Balken_10",
+      "light": false,
+      "offset": [
+        2400.0,
+        2300.0,
+        982.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Boden_05",
+      "label": "Boden_05",
+      "light": false,
+      "offset": [
+        2400.0,
+        1505.0,
+        576.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Decke_05",
+      "label": "Decke_05",
+      "light": false,
+      "offset": [
+        2400.0,
+        1505.0,
+        1010.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_17",
+      "label": "Wand_17",
+      "light": false,
+      "offset": [
+        2160.0,
+        1509.5,
+        600.0
+      ]
+    },
+    {
+      "asset": "SM_StairHall_Wand_18",
+      "label": "Wand_18",
+      "light": false,
+      "offset": [
+        2640.0,
+        1509.5,
+        600.0
+      ]
+    }
+  ],
+  "SM_Theatre": [
+    {
+      "asset": "SM_Theatre_Boden",
+      "label": "Boden",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        -18.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Decke",
+      "label": "Decke",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        740.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand",
+      "label": "Fensterwand",
+      "light": false,
+      "offset": [
+        -1200.0,
+        -800.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Sturz",
+      "label": "Sturz",
+      "light": false,
+      "offset": [
+        -1200.0,
+        -400.0,
+        411.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_02",
+      "label": "Fensterwand_02",
+      "light": false,
+      "offset": [
+        -1200.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Wand",
+      "label": "Wand",
+      "light": false,
+      "offset": [
+        -1200.0,
+        400.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_03",
+      "label": "Fensterwand_03",
+      "light": false,
+      "offset": [
+        -1200.0,
+        800.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Wand_02",
+      "label": "Wand_02",
+      "light": false,
+      "offset": [
+        -715.5,
+        1000.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_04",
+      "label": "Fensterwand_04",
+      "light": false,
+      "offset": [
+        -915.5,
+        -1000.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Galerie",
+      "label": "Galerie",
+      "light": false,
+      "offset": [
+        -1020.0,
+        -0.0,
+        261.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Gelaender",
+      "label": "Gelaender",
+      "light": false,
+      "offset": [
+        -835.0,
+        -0.0,
+        290.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Handlauf",
+      "label": "Handlauf",
+      "light": false,
+      "offset": [
+        -835.0,
+        -0.0,
+        316.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule",
+      "label": "Saeule",
+      "light": false,
+      "offset": [
+        -861.0,
+        -751.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_02",
+      "label": "Saeule_02",
+      "light": false,
+      "offset": [
+        -861.0,
+        -250.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_03",
+      "label": "Saeule_03",
+      "light": false,
+      "offset": [
+        -861.0,
+        250.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_04",
+      "label": "Saeule_04",
+      "light": false,
+      "offset": [
+        -861.0,
+        751.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_05",
+      "label": "Fensterwand_05",
+      "light": false,
+      "offset": [
+        1200.0,
+        -800.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Wand_03",
+      "label": "Wand_03",
+      "light": false,
+      "offset": [
+        1200.0,
+        -400.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_06",
+      "label": "Fensterwand_06",
+      "light": false,
+      "offset": [
+        1200.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Wand_04",
+      "label": "Wand_04",
+      "light": false,
+      "offset": [
+        1200.0,
+        400.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_07",
+      "label": "Fensterwand_07",
+      "light": false,
+      "offset": [
+        1200.0,
+        800.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Wand_05",
+      "label": "Wand_05",
+      "light": false,
+      "offset": [
+        715.5,
+        1000.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Fensterwand_08",
+      "label": "Fensterwand_08",
+      "light": false,
+      "offset": [
+        915.5,
+        -1000.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Galerie_02",
+      "label": "Galerie_02",
+      "light": false,
+      "offset": [
+        1020.0,
+        -0.0,
+        261.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Gelaender_02",
+      "label": "Gelaender_02",
+      "light": false,
+      "offset": [
+        835.0,
+        -0.0,
+        290.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Handlauf_02",
+      "label": "Handlauf_02",
+      "light": false,
+      "offset": [
+        835.0,
+        -0.0,
+        316.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_05",
+      "label": "Saeule_05",
+      "light": false,
+      "offset": [
+        861.0,
+        -751.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_06",
+      "label": "Saeule_06",
+      "light": false,
+      "offset": [
+        861.0,
+        -250.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_07",
+      "label": "Saeule_07",
+      "light": false,
+      "offset": [
+        861.0,
+        250.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Saeule_08",
+      "label": "Saeule_08",
+      "light": false,
+      "offset": [
+        861.0,
+        751.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Balken",
+      "label": "Balken",
+      "light": false,
+      "offset": [
+        0.0,
+        -751.0,
+        678.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Balken_02",
+      "label": "Balken_02",
+      "light": false,
+      "offset": [
+        0.0,
+        -250.0,
+        678.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Balken_03",
+      "label": "Balken_03",
+      "light": false,
+      "offset": [
+        0.0,
+        250.0,
+        678.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Balken_04",
+      "label": "Balken_04",
+      "light": false,
+      "offset": [
+        0.0,
+        751.0,
+        678.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Wand_06",
+      "label": "Wand_06",
+      "light": false,
+      "offset": [
+        0.0,
+        -1000.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Sturz_02",
+      "label": "Sturz_02",
+      "light": false,
+      "offset": [
+        0.0,
+        1000.0,
+        414.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Torbogen",
+      "label": "Torbogen",
+      "light": false,
+      "offset": [
+        0.0,
+        1000.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Bodenringe",
+      "label": "Bodenringe",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte",
+      "label": "Leuchte",
+      "light": true,
+      "offset": [
+        420.0,
+        -0.0,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_02",
+      "label": "Leuchte_02",
+      "light": true,
+      "offset": [
+        296.98486,
+        296.98486,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_03",
+      "label": "Leuchte_03",
+      "light": true,
+      "offset": [
+        0.0,
+        420.0,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_04",
+      "label": "Leuchte_04",
+      "light": true,
+      "offset": [
+        -296.98486,
+        296.98486,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_05",
+      "label": "Leuchte_05",
+      "light": true,
+      "offset": [
+        -420.0,
+        -0.0,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_06",
+      "label": "Leuchte_06",
+      "light": true,
+      "offset": [
+        -296.98486,
+        -296.98486,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_07",
+      "label": "Leuchte_07",
+      "light": true,
+      "offset": [
+        0.0,
+        -420.0,
+        493.0
+      ]
+    },
+    {
+      "asset": "SM_Theatre_Leuchte_08",
+      "label": "Leuchte_08",
+      "light": true,
+      "offset": [
+        296.98486,
+        -296.98486,
+        493.0
+      ]
+    }
+  ],
+  "SM_WinterLight": [
+    {
+      "asset": "SM_WinterLight_Fensterwand_Links",
+      "label": "Fensterwand_Links",
+      "light": false,
+      "offset": [
+        -207.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Fensterwand_Rechts",
+      "label": "Fensterwand_Rechts",
+      "light": false,
+      "offset": [
+        207.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Bruestung",
+      "label": "Bruestung",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Fenstersturz",
+      "label": "Fenstersturz",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        337.0
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Fensterbank",
+      "label": "Fensterbank",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        65.5
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Glas",
+      "label": "Glas",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        71.0
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Fenstergitter",
+      "label": "Fenstergitter",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        70.5
+      ]
+    },
+    {
+      "asset": "SM_WinterLight_Fensterbogen",
+      "label": "Fensterbogen",
+      "light": false,
+      "offset": [
+        0.0,
+        -0.0,
+        70.5
+      ]
+    }
+  ]
+}

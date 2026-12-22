@@ -190,7 +190,7 @@ for east in (1,-1):
                 angle=0 if s>0 else 180
                 a=model('Parlour' if open_bay else 'Room',x,y,angle)
                 # The reception's side walls already enclose the two inner wards.
-                if i==0 and outer: model('Spine',x-east*225,y+235*s,90)
+                if i==0 and outer and s<0: model('Spine',x-east*225,y+235*s,90)
                 connect=(i in (2,5) if s>0 else i in (1,4))
                 model('Passage' if connect else 'Spine',x+east*225,y+235*s,90)
                 if open_bay:
@@ -239,10 +239,9 @@ for east in (1,-1):
     for y in (-210,):
         model('WinterLight',4700*east,y)
         model('Radiator',4700*east,y+(39 if y<0 else -39))
-    model('EndLight',4400*east,900,90,scale=(1.03,1,1))
-    model('EndLight',5000*east,0,90,scale=(1.03,1,1))
+    model('EndLight',4400*east,900,90)
+    model('EndLight',5000*east,0,90)
     model('Rib',4400*east,0,90)
-    model('Rib',5000*east,900,90)
     sign('STATION  '+('B' if east>0 else 'D'),east*5050,900,90)
     drop(4700*east,450,386,True)
     locker(east*4460,430,0 if east>0 else 180)
@@ -299,6 +298,13 @@ section='Hof'
 model('Court',11700,900)
 for x in (11100,12000,12700):
     pool(x,900,520,280,1740,(1.,.809,.61))
+# Use the same non-destructive part placement as the existing-level migration.
+import sys
+from pathlib import Path
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).parent))
+from edit_kirkbride import split_level
+split_level()
 actors=es.get_all_level_actors()
 assert sum(a.actor_has_tag('WardRoom') for a in actors)==48
 assert sum(a.actor_has_tag('WardLocker') for a in actors)==36
