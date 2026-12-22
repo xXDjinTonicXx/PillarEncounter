@@ -10,7 +10,7 @@ public class PillarEncounter : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "HeadMountedDisplay", "EnhancedInput", "NavigationSystem" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "HeadMountedDisplay", "EnhancedInput", "NavigationSystem", "Voice", "SignalProcessing" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

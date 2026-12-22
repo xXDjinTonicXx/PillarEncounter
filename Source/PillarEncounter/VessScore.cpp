@@ -63,6 +63,7 @@ void AVessStory::PlayEpilogue()
     // the first survivor crosses the threshold in multiplayer.
     PlayCue("Heimweg",.59f,.085f);
     bEpilogue=true;
+    if (BurningSound.IsValid()) BurningSound->FadeOut(3.2f,0.f);
 }
 
 // Music follows the local gaze. Only CheckReading on the server changes
@@ -133,7 +134,7 @@ void AVessStory::Listen()
     }
     if (Threat && !bHunted && T>=NextHunt)
     {
-        PlayCue("Jagd",.42f,.075f);
+        PlayCue("Jagd",.34f,.85f);
         NextHunt=T+50.;
     }
     if (!Threat && bHunted && CurrentCue=="Jagd") FadeScore(2.15f);

@@ -11,6 +11,9 @@ class AWardLift;
 class AWardProp;
 class APlayerController;
 class APointLight;
+class UPointLightComponent;
+class UInstancedStaticMeshComponent;
+class AWardPlayer;
 
 UENUM()
 enum class EVessStage : uint8
@@ -47,12 +50,16 @@ public:
     bool TryAction(APlayerController* PC,FVector Origin,FVector Aim,bool bOtherTarget,bool bExecute);
     bool AtExit() const { return Phase>=EVessStage::Released; }
     void Escape();
+    void ShareEndTitle() { if (HasAuthority() && Phase==EVessStage::Outside) { bEndTitle=true; ForceNetUpdate(); } }
+    bool HasEndTitle() const { return bEndTitle; }
+    FTransform EntrancePose() const { return Point("RotundeGatePivot")->GetActorTransform(); }
     void PlayEpilogue();
     void PlayLiftReturn();
-    FVector ForestOffset() const;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 #if WITH_EDITOR
     bool ScoreWasPlayed(FName Cue) const { return Played.Contains(Cue); }
-    void PreviewFinale() { Phase=EVessStage::Fire; Advance(EVessStage::Released); }
+    void ExpireForTest() { Deadline=Now(); }
+    void PreviewFinale() { IgnitedAt=0.; Deadline=Now()+EscapeTime; Phase=EVessStage::Fire; Advance(EVessStage::Released); }
 #endif
 private:
     UPROPERTY(Replicated) EVessStage Phase=EVessStage::Doll;
@@ -60,6 +67,7 @@ private:
     UPROPERTY(Replicated) TObjectPtr<APawn> Holder;
     UPROPERTY(Replicated) FVector ToyAt=FVector::ZeroVector;
     UPROPERTY(Replicated) bool bAirborne=false;
+    UPROPERTY(Replicated) bool bEndTitle=false;
     FVector ThrowVelocity,Home;
     FTransform Barrier;
     FVector BookScale;
@@ -70,7 +78,31 @@ private:
     TWeakObjectPtr<AWardLift> Lift;
     EVessStage Shown=static_cast<EVessStage>(255);
     bool Ready=false;
-    float LastMist=0.f;
+    float LastMist=-1.f;
+    static constexpr double EscapeTime=55.;
+    UPROPERTY(Replicated) double IgnitedAt=-1.;
+    UPROPERTY(Replicated) double Deadline=-1.;
+    struct FBlaze
+    {
+        TWeakObjectPtr<AActor> Actor;
+        FVector Scale;
+        double Delay=0.;
+        bool Exterior=false;
+        bool Lit=false;
+    };
+    TArray<FBlaze> Fires;
+    TWeakObjectPtr<AWardPlayer> Listener;
+    UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> Reflections;
+    UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Soot;
+    UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Sparks;
+    UPROPERTY(Transient) TObjectPtr<USoundWave> Roar;
+    TWeakObjectPtr<UAudioComponent> BurningSound;
+    double NextEffects=0.;
+    void RegisterFire(AActor* Source);
+    void StartFireEffects();
+    void UpdateInferno();
+    void AnimateFire(double Time,const FVector& Eye);
+    void RetryEscape();
     // Each listener owns their own score. No events are sent back to the server.
     UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundWave>> Score;
     TWeakObjectPtr<UAudioComponent> Voice;

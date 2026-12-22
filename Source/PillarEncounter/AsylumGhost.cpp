@@ -90,6 +90,8 @@ void AAsylumGhost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 void AAsylumGhost::SetPresent(bool bShow)
 {
     if (!HasAuthority()) return;
+    StagedTarget.Reset();
+    StagedTurn.Reset();
     bPresent = bShow;
     bHunting = false;
     PursuedPlayer.Reset();
@@ -102,13 +104,16 @@ void AAsylumGhost::SetPresent(bool bShow)
 
 void AAsylumGhost::OnRep_Present()
 {
-    Apparition->SetVisibility(bPresent,true);
-    if (!bPresent) Whisper->Stop();
+    // The presence, variant and replicated transform notifications can arrive in
+    // any order. Keep the rig hidden until the first local pose is evaluated.
+    bPendingPose=bPresent && bRotunde && GetNetMode()!=NM_DedicatedServer;
+    Apparition->SetVisibility(bPresent && !bPendingPose,true);
+    if (!bPresent && Whisper->IsPlaying()) Whisper->FadeOut(.42f,0.f);
     else if (bRotunde)
     {
         PoseAge=AttackWeight=TravelWeight=0.f;
         LastPosition=GetActorLocation();
-        if (GetNetMode()!=NM_DedicatedServer) Whisper->Play();
+
     }
     bWasHunting = false;
 }
@@ -116,11 +121,19 @@ void AAsylumGhost::OnRep_Present()
 void AAsylumGhost::BeginPlay()
 {
     Super::BeginPlay();
+    InitPatients();
     if (GetNetMode() != NM_DedicatedServer)
     {
-        Whisper->SetSound(LoadObject<USoundWave>(nullptr, TEXT("/Game/Horror/Audio/S_Whisper.S_Whisper")));
+        if (bRotunde)
+        {
+            for (const TCHAR* Name : {TEXT("S_Naehe01"),TEXT("S_Naehe02")})
+            {
+                const FString Path=FString::Printf(TEXT("/Game/Horror/Rotunde/Audio/%s.%s"),Name,Name);
+                if (auto* Wave=LoadObject<USoundWave>(nullptr,*Path)) ApproachSounds.Add(Wave);
+            }
+        }
+        else Whisper->SetSound(LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Audio/S_Whisper.S_Whisper")));
     }
-    InitPatients();
     UpdateAppearance();
     OnRep_Present();
 }
@@ -188,10 +201,34 @@ void AAsylumGhost::Tick(float DeltaSeconds)
         if (bRotunde && bHunting) LastSeenAt=Now;
         MoveGhost(DeltaSeconds, Now);
     }
+    else if (HasAuthority() && bAutoSpawn)
+    {
+        // Walk out from cover during the warning. No sensing or catches yet.
+        MoveGhost(DeltaSeconds, Now);
+    }
 
     if (GetNetMode() != NM_DedicatedServer)
     {
-        if (bHunting && !bWasHunting && Now >= NextWhisper)
+        if (bPendingPose)
+        {
+            LastPosition=GetActorLocation();
+            if (!BindPose.IsEmpty())
+            {
+                PosePatient(0.f);
+                Patient->RefreshBoneTransforms();
+            }
+            Apparition->SetVisibility(true,true);
+            bPendingPose=false;
+            // Keep the original direction and natural tail when pursuit begins.
+            if (!ApproachSounds.IsEmpty())
+            {
+                Whisper->SetSound(ApproachSounds[GhostType%ApproachSounds.Num()]);
+                Whisper->SetPitchMultiplier(FMath::FRandRange(.92f,1.02f));
+                Whisper->FadeIn(.32f,.78f);
+                UE_LOG(LogTemp,Display,TEXT("Ward ghost: approach %s"),*ApproachSounds[GhostType%ApproachSounds.Num()]->GetName());
+            }
+        }
+        if (!bRotunde && bHunting && !bWasHunting && Now >= NextWhisper)
         {
             Whisper->Play();
             NextWhisper = Now + 7.;
@@ -403,7 +440,13 @@ void AAsylumGhost::MoveGhost(float DeltaSeconds, double Now)
         if (Now < SearchUntil) AddActorWorldRotation(FRotator(0, 60.f * DeltaSeconds, 0));
         return;
     }
-    if (CanMove(Here, Goal))
+    // Follow the checked bend until we emerge, even if a diagonal shortcut
+    // through the jamb would already fit the narrow chase capsule.
+    if (bAutoSpawn && Now<WakeAt && !Route.IsEmpty())
+    {
+        if (FVector::DistSquared2D(Here, Route.Last()) < 25.) Route.Pop(EAllowShrinking::No);
+    }
+    else if (CanMove(Here, Goal))
     {
         Route.Reset();
     }

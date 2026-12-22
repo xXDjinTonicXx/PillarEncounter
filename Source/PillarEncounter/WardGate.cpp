@@ -125,27 +125,9 @@ void AWardProp::TickHallLoop()
 
         if (AVessStory* Plot=AVessStory::Find(GetWorld()); Plot && Plot->AtExit())
         {
-            // Same trail on either side of the threshold. Only translate, so
-            // tracking, yaw, eye height and the forward view all match.
-            auto* Locomotion=P->GetMovementComponent();
-            const FVector Travel=Locomotion ? Locomotion->Velocity : FVector::ZeroVector;
-            const FRotator Heading=PC->GetControlRotation();
-            bool bOutside=false;
-            for (double Lane : {0.,95.,-95.,190.,-190.})
-            {
-                const FVector Target=Start+Plot->ForestOffset()+Side*Lane;
-                if (P->TeleportTo(Target,P->GetActorRotation(),false,false)) { bOutside=true; break; }
-            }
-            if (!bOutside) { bHoldOpen=true; continue; }
-            if (Locomotion)
-            {
-                Locomotion->Velocity=Travel;
-                Locomotion->UpdateComponentVelocity();
-            }
-            PC->SetControlRotation(Heading);
-            if (!PC->IsLocalController()) PC->ClientSetLocation(P->GetActorLocation(),Heading);
-            if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
-            P->ForceNetUpdate();
+            // The trail begins at this very threshold. Keep the real doors open.
+            bHoldOpen=true;
+            bCloseAfterPass=false;
             Plot->Escape();
             for (TActorIterator<AWardPlayer> Player(GetWorld());Player;++Player)
                 if (Player->GetOwner()==PC) Player->FinishAtGate((-Inside).Rotation());

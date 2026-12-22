@@ -25,6 +25,8 @@ void AWardPlayer::ClientFinishAtGate_Implementation(FRotator Facing)
     if (ExitStarted>=0.) return;
     ExitStarted=GetWorld()->GetTimeSeconds();
     if (AVessStory* Storyline=AVessStory::Find(GetWorld())) Storyline->PlayEpilogue();
+    if (auto* PC=Cast<APlayerController>(GetOwner()); PC && PC->GetPawn())
+        ExitLocation=PC->GetPawn()->GetActorLocation();
     ExitFacing=Facing;
     ExitFacing.Pitch=0.;
     Aim.Reset();
@@ -40,8 +42,10 @@ void AWardPlayer::UpdateFinalView(APlayerController* PC,float DeltaSeconds)
 {
     if (EndTitle || !PC->GetPawn() || !PC->PlayerCameraManager) return;
     const double Age=GetWorld()->GetTimeSeconds()-ExitStarted;
-    // Allow one more step to clear the jambs. Keep real head tracking live.
-    if (!bEndLocked && Age>=.63)
+    // Walk out onto the real forest path before the final look back.
+    const FVector Offset=PC->GetPawn()->GetActorLocation()-ExitLocation;
+    if (!bEndLocked && (Offset.SizeSquared2D()>FMath::Square(1430.) ||
+        Offset.Dot(ExitFacing.Vector()) < -65. || Age>=14.))
     {
         bEndLocked=true;
         PC->SetIgnoreMoveInput(true);
@@ -56,20 +60,29 @@ void AWardPlayer::UpdateFinalView(APlayerController* PC,float DeltaSeconds)
     if (bTrackedPawn)
         if (auto* Tracked=PC->GetPawn()->FindComponentByClass<UCameraComponent>())
             Look=Tracked->GetComponentRotation();
-    if (VillaSeenAt<0. && Age>=.63 && FVector::DotProduct(Look.Vector(),ExitFacing.Vector())<-.79)
-        VillaSeenAt=Age;
-    const double FadeAt=VillaSeenAt<0. ? 14. : VillaSeenAt+2.7;
+    if (LookBackAt<0. && Age>=.63 && FVector::DotProduct(Look.Vector(),ExitFacing.Vector())<-.79)
+        LookBackAt=Age;
+    const double FadeAt=LookBackAt<0. ? 14. : LookBackAt+2.7;
     if (Age<FadeAt) return;
     if (Age<FadeAt+.8)
     {
         Manager->SetManualCameraFade(FMath::SmoothStep(0.f,.8f,float(Age-FadeAt)),FLinearColor::Black,false);
         return;
     }
+    if (!bEndLocked) { PC->SetIgnoreMoveInput(true); bEndLocked=true; }
     if (!bTrackedPawn && !bEndLookLocked)
     {
         bEndLookLocked=true;
         PC->SetIgnoreLookInput(true);
     }
+    ShowEndTitle(PC);
+    if (HasAuthority())
+        if (auto* Plot=AVessStory::Find(GetWorld())) Plot->ShareEndTitle();
+}
+
+void AWardPlayer::ShowEndTitle(APlayerController* PC)
+{
+    auto* Manager=PC->PlayerCameraManager.Get();
     USceneComponent* Camera=bTrackedPawn ? PC->GetPawn()->FindComponentByClass<UCameraComponent>() :
         Manager->GetTransformComponent();
     if (!Camera) Camera=Manager->GetTransformComponent();

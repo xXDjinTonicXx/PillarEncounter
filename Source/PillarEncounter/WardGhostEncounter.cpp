@@ -5,6 +5,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -100,59 +101,171 @@ bool AAsylumGhost::InWard(const FVector& Point) const
 
 bool AAsylumGhost::TryManifest(double Now)
 {
+    // Hidden and temporarily safe players still have cameras. Include spectators
+    // and locker views in the veto, even though they cannot be hunted.
+    struct FObserver
+    {
+        APawn* Pawn;
+        FVector Eye;
+        FVector Forward;
+        bool bAllowRear;
+    };
+    TArray<FObserver,TInlineAllocator<4>> Views;
+    FCollisionQueryParams Path(SCENE_QUERY_STAT(WardApparitionFloor),false,this);
     for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
     {
         APlayerController* PC=It->Get();
-        APawn* P=PC?PC->GetPawn():nullptr;
-        if (!IsValid(P) || P->ActorHasTag(TEXT("AsylumHidden")) || P->IsHidden()) continue;
+        if (!IsValid(PC)) continue;
+        APawn* Pawn=PC->GetPawn();
+        if (!IsValid(Pawn)) continue; // An operator at the monitors is not a target.
+        FVector Eye;
+        FRotator Look;
+        PC->GetPlayerViewPoint(Eye,Look);
+        // Use the tracked view locally. Remote XR tracking rotations are not
+        // guaranteed to follow the pawn, so require physical cover in that case.
+        const bool bTracked=IsValid(Pawn) && !Pawn->IsA<ACharacter>();
+        if (bTracked && PC->GetViewTarget()==Pawn)
+        {
+            if (const auto* Camera=Pawn->FindComponentByClass<UCameraComponent>(); Camera && PC->IsLocalController())
+            {
+                Eye=Camera->GetComponentLocation();
+                Look=Camera->GetComponentRotation();
+            }
+            if (Eye.Z<Pawn->GetActorLocation().Z+20.) Eye.Z=Pawn->GetActorLocation().Z+150.;
+        }
+        Views.Add({Pawn,Eye,Look.Vector().GetSafeNormal2D(),!bTracked || PC->IsLocalController()});
+        if (IsValid(Pawn)) Path.AddIgnoredActor(Pawn);
+    }
+    FCollisionQueryParams Sight(Path);
+    Sight.bTraceComplex=true;
+    const APawn* Pending=StagedTarget.Get();
+    const TOptional<FVector> PreviousTurn=StagedTurn;
+    StagedTarget.Reset();
+    StagedTurn.Reset();
+
+    for (const FObserver& Target:Views)
+    {
+        APawn* P=Target.Pawn;
+        if ((Pending && Pending!=P) || !IsValid(P) || P->ActorHasTag(TEXT("AsylumHidden")) || P->IsHidden()) continue;
         const FVector Here=P->GetActorLocation();
         const auto* Player=Players.Find(P);
         if (!Player || Player->SafeUntil>Now || !InWard(Here) ||
             FVector::DistSquared(Here,Entrance.GetLocation())<FMath::Square(710.)) continue;
-        const auto* Eye=P->FindComponentByClass<UCameraComponent>();
-        const FVector Forward=(Eye?Eye->GetForwardVector():PC->GetControlRotation().Vector()).GetSafeNormal2D();
-        if (Forward.IsNearlyZero()) continue;
 
-        // Only a level landing or corridor can host an apparition. Reject stairs,
-        // upper galleries over empty space and blocked pairs of sight lines.
-        FCollisionQueryParams Query(SCENE_QUERY_STAT(WardApparitionFloor),false,P);
-        Query.AddIgnoredActor(this);
         const double Floor=6.+400.*FMath::RoundToDouble((Here.Z-6.)/400.);
         const FVector Start(Here.X,Here.Y,Floor);
         auto Supported=[&](const FVector& Sample)
         {
             FHitResult Hit;
-            return GetWorld()->LineTraceSingleByChannel(Hit,Sample+FVector(0,0,20),
-                Sample-FVector(0,0,18),ECC_Pawn,Query) && Hit.ImpactNormal.Z>.94 &&
+            return InWard(Sample) && GetWorld()->LineTraceSingleByChannel(Hit,Sample+FVector(0,0,20),
+                Sample-FVector(0,0,18),ECC_Pawn,Path) && Hit.ImpactNormal.Z>.94 &&
                 FMath::Abs(Hit.ImpactPoint.Z-Floor)<9.;
         };
         if (!Supported(Start)) continue;
-        const int32 Hand=FMath::RandBool()?1:-1;
-        for (const double A : {0.,28.,-28.,72.,-72.,114.,-114.,174.})
+        auto Clear=[&](const FVector& A,const FVector& B)
         {
-            const FVector Dir=Forward.RotateAngleAxis(A*Hand,FVector::UpVector);
-            const FVector Candidate=Start+Dir*FMath::FRandRange(780.,1170.);
-            if (!InWard(Candidate) || !Supported(Candidate) || !Supported(Start*.5+Candidate*.5)) continue;
-            bool bTooNear=false;
-            for (auto Other=GetWorld()->GetPlayerControllerIterator();Other;++Other)
+            const FVector Body(0,0,99);
+            return !GetWorld()->SweepTestByChannel(A+Body,B+Body,FQuat::Identity,ECC_Pawn,
+                FCollisionShape::MakeCapsule(31.f,86.f),Path);
+        };
+        auto Walkable=[&](const FVector& A,const FVector& B)
+        {
+            const int32 Count=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(A,B)/85.));
+            for (int32 I=1;I<=Count;++I)
+                if (!Supported(FMath::Lerp(A,B,double(I)/Count))) return false;
+            return true;
+        };
+        auto Concealed=[&](const FVector& Site,bool bRequireCover)
+        {
+            for (const FObserver& View:Views)
             {
-                if (Other->Get() && Other->Get()->GetPawn() &&
-                    FVector::DistSquared(Candidate,Other->Get()->GetPawn()->GetActorLocation())<FMath::Square(675.))
-                    bTooNear=true;
+                const FVector Delta=Site-View.Eye;
+                if (Delta.SizeSquared()<FMath::Square(675.) || (IsValid(View.Pawn) &&
+                    FVector::DistSquared(Site,View.Pawn->GetActorLocation())<FMath::Square(675.))) return false;
+                const FVector Dir=Delta.GetSafeNormal2D();
+                // Only the rear arc counts as off screen. Keep a wide buffer
+                // for head turns, wide FOVs and network delay.
+                if ((!bRequireCover || View.Pawn!=P) && View.bAllowRear &&
+                    FVector::DotProduct(View.Forward,Dir)<-.57) continue;
+                // Check the whole silhouette, including the hem and shoulders.
+                const FVector Across=FVector::CrossProduct(Dir,FVector::UpVector)*54.;
+                for (double Z:{103.,185.,15.})
+                    for (double Side:{0.,1.,-1.})
+                        if (!GetWorld()->LineTraceTestByChannel(View.Eye,Site+Across*Side+FVector(0,0,Z),
+                            ECC_Visibility,Sight)) return false;
             }
-            if (bTooNear) continue;
-            const FVector Body(0,0,99),Head(0,0,146);
-            if (GetWorld()->SweepTestByChannel(Start+Body,Candidate+Body,FQuat::Identity,ECC_Pawn,
-                FCollisionShape::MakeCapsule(35,82),Query) ||
-                GetWorld()->LineTraceTestByChannel(Start+Head,Candidate+Head,ECC_Visibility,Query)) continue;
-            SetActorLocationAndRotation(Candidate,(-Dir).Rotation());
-            InitializeGhost(NextVariant,{Candidate,Start});
-            NextVariant=1-NextVariant;
+            return true;
+        };
+        auto Usable=[&](const FVector& Site,const TOptional<FVector>& Turn)
+        {
+            if (FMath::Abs(Site.Z-Floor)>1. || !InWard(Site) ||
+                FVector::DistSquared2D(Site,Start)<FMath::Square(710.) ||
+                FVector::DistSquared2D(Site,Start)>FMath::Square(1340.)) return false;
+            // Cull blocked paths before spending traces on silhouettes and floor support.
+            const FVector& First=Turn.IsSet()?Turn.GetValue():Site;
+            return Clear(Start,First) && (!Turn.IsSet() || Clear(First,Site)) &&
+                Concealed(Site,Turn.IsSet()) && Walkable(Start,First) &&
+                (!Turn.IsSet() || Walkable(First,Site));
+        };
+        if (Pending)
+        {
+            // The clients have had time to receive the new root and patient
+            // while hidden. A door may have closed or a player turned around.
+            const FVector Site=GetActorLocation();
+            if (!Stops.IsValidIndex(1) || !Usable(Site,PreviousTurn)) return false;
+            Stops[1]=Start;
             SetPresent(true);
+            if (PreviousTurn.IsSet()) Route.Add(PreviousTurn.GetValue());
+            NextVariant=1-NextVariant;
             LastSeenAt=WakeAt=Now+WarningSeconds;
             Retreat=Now+FMath::FRandRange(18.,26.);
-            UE_LOG(LogTemp,Display,TEXT("Ward ghost: manifested at %s"),*Candidate.ToString());
+            UE_LOG(LogTemp,Display,TEXT("Ward ghost: manifested at %s (%s)"),*Site.ToString(),
+                PreviousTurn.IsSet()?TEXT("behind cover"):TEXT("rear approach"));
             return true;
+        }
+        auto Stage=[&](const FVector& Site,TOptional<FVector> Turn)
+        {
+            if (!Usable(Site,Turn)) return false;
+            const FVector Facing=(Turn.IsSet()?Turn.GetValue():Start)-Site;
+            SetActorLocationAndRotation(Site,Facing.Rotation());
+            InitializeGhost(NextVariant,{Site,Start});
+            StagedTarget=P;
+            StagedTurn=Turn;
+            NextAppearance=Now+.24;
+            return true;
+        };
+
+        // Approach from the far side of a real, open door. AWardProp's pivot
+        // is the hinge, 51.5 cm from the middle of the opening (WardLayout).
+        for (TActorIterator<AWardProp> It(GetWorld());It;++It)
+        {
+            if (It->Kind()!=EWardProp::Door || !It->IsActive()) continue;
+            FVector Door=It->GetActorLocation()+It->GetActorRightVector()*51.5;
+            if (FMath::Abs(Door.Z-Floor)>24. || FVector::DistSquared2D(Door,Start)>FMath::Square(1270.)) continue;
+            Door.Z=Floor;
+            FVector Out=It->GetActorForwardVector();
+            if (FVector::DotProduct(Out,Start-Door)<0.) Out=-Out;
+            if (Stage(Door-Out*158.,Door+Out*125.)) return true;
+        }
+        // Probe right-angle bends first, even when facing down a straight hall.
+        const double Hand=FMath::RandBool()?1.:-1.;
+        const double Axis=FMath::GridSnap(Target.Forward.Rotation().Yaw,90.);
+        for (double A:{0.,90.,-90.,180.,45.,-45.,135.,-135.})
+        {
+            const FVector Dir=FRotator(0,Axis+A*Hand,0).Vector();
+            const FVector Across=FVector::CrossProduct(Dir,FVector::UpVector)*Hand;
+            for (double Range:{830.,1090.,680.})
+            {
+                const FVector Turn=Start+Dir*Range;
+                for (double Side:{1.,-1.})
+                    if (Stage(Turn+Across*Side*315.,Turn)) return true;
+            }
+        }
+        if (!Target.bAllowRear) continue;
+        for (double A:{180.,164.,-164.,142.,-142.,130.,-130.})
+        {
+            const FVector Dir=Target.Forward.RotateAngleAxis(A*Hand,FVector::UpVector);
+            if (Stage(Start+Dir*FMath::FRandRange(780.,1170.),{})) return true;
         }
     }
     return false;

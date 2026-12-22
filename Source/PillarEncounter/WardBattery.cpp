@@ -180,6 +180,8 @@ int32 AWardPlayer::LampPercent() const
 
 FString AWardPlayer::BatteryStatus() const
 {
+    if (EscapeSeconds>=0 && EscapeSeconds<=25)
+        return FString::Printf(TEXT("BRAND    00:%02d"),EscapeSeconds);
     if (GetWorld()->GetTimeSeconds()<Batteries.NoticeUntil) return Batteries.Notice;
     const bool Camera=Batteries.SelectedCamera;
     const bool Spare=Camera ? Batteries.CameraSpare : Batteries.LampSpare;
@@ -208,16 +210,17 @@ void AWardPlayer::DrawBattery(AHUD* HUD,float Width,float Scale) const
     const float S=FMath::Min(Scale,Width/800.f);
     auto* Font=GEngine->GetMediumFont();
     const FLinearColor Ink(.001f,.006f,.004f,.82f);
-    const FLinearColor Color=Pct<=10 || Optics==EOptics::Off ? FLinearColor(1.f,.18f,.08f) :
+    const bool Emergency=EscapeSeconds>=0 && EscapeSeconds<=25;
+    const FLinearColor Color=Emergency || Pct<=10 || Optics==EOptics::Off ? FLinearColor(1.f,.18f,.08f) :
         bCamera ? FLinearColor(.61f,.94f,.99f) : FLinearColor(1.f,.76f,.41f);
     float W=0,H=0;
     HUD->GetTextSize(Status,W,H,Font);
     const float Right=Width-22.f;
     const float Y=21.f+(bCamera ? 41.f*S : 0.f);
-    const float Left=Right-(W+24.f+(bCamera ? 0.f : 48.f))*S;
+    const float Left=Right-(W+24.f+(bCamera || Emergency ? 0.f : 48.f))*S;
     HUD->DrawRect(Ink,Left,Y,Right-Left,30.f*S);
     HUD->DrawText(Status,Color,Left+12.f*S,Y+(15.f-H*.5f)*S,Font,S);
-    if (bCamera) return;
+    if (bCamera || Emergency) return;
     const float X=Right-48.f*S;
     for (int32 Index=0;Index<5;++Index)
     {

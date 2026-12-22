@@ -90,9 +90,12 @@ void AVessStory::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVessStory,Phase);
     DOREPLIFETIME(AVessStory,Since);
+    DOREPLIFETIME(AVessStory,IgnitedAt);
+    DOREPLIFETIME(AVessStory,Deadline);
     DOREPLIFETIME(AVessStory,Holder);
     DOREPLIFETIME(AVessStory,ToyAt);
     DOREPLIFETIME(AVessStory,bAirborne);
+    DOREPLIFETIME(AVessStory,bEndTitle);
 }
 
 AActor* AVessStory::Point(FName Key) const
@@ -110,11 +113,12 @@ void AVessStory::BeginPlay()
 {
     Super::BeginPlay();
     static const FName Keys[]={"RagDoll","DollRoom","WardBarrier","NurseWords","LastWords","OfficeLock",
-        "VessBook","RotundeGatePivot","DawnArrival","BookAsh","BookWords","HelpUs","DollWords","LetterSign","FireGlow"};
+        "VessBook","RotundeGatePivot","BookAsh","BookWords","HelpUs","DollWords","LetterSign","FireGlow"};
     for (TActorIterator<AActor> It(GetWorld());It;++It)
     {
         if (auto* Cab=Cast<AWardLift>(*It)) Lift=Cab;
         if (It->ActorHasTag("BookFire")) Flames.Add(*It);
+        if (It->ActorHasTag("WardInferno")) RegisterFire(*It);
         if (It->ActorHasTag("AfterVess")) Exterior.Add(*It);
         if (!It->Tags.IsEmpty())
             for (FName K:Keys) if (It->ActorHasTag(K)) Points.Add(K,*It);
@@ -122,6 +126,8 @@ void AVessStory::BeginPlay()
     for (FName K:Keys)
         if (!Point(K)) { UE_LOG(LogTemp,Error,TEXT("Vess: missing %s"),*K.ToString()); return; }
     LoadScore();
+    if (GetNetMode()!=NM_DedicatedServer)
+        Roar=LoadObject<USoundWave>(nullptr,TEXT("/Game/Horror/Rotunde/Audio/S_Alarmbrand.S_Alarmbrand"));
     Ready=true;
     Barrier=Point("WardBarrier")->GetActorTransform();
     BookScale=Point("VessBook")->GetActorScale3D();
@@ -145,19 +151,16 @@ void AVessStory::Advance(EVessStage Next)
     if (!HasAuthority() || int(Next)!=int(Phase)+1) return;
     Phase=Next;
     Since=Now();
+    if (Next==EVessStage::Fire) { IgnitedAt=Since; Deadline=Since+EscapeTime; }
     Reading.Empty();
     ForceNetUpdate();
     Reveal(0.f);
     UE_LOG(LogTemp,Display,TEXT("Vess: %s"),*UEnum::GetValueAsString(Phase));
-    if (Phase==EVessStage::Released) AAsylumGhost::StopRotunde(*GetWorld());
+    if (Phase==EVessStage::Fire) AAsylumGhost::StopRotunde(*GetWorld());
 }
 
 void AVessStory::Powered() { Advance(EVessStage::Letter); }
 void AVessStory::BackFromLift() { Advance(EVessStage::Office); }
-FVector AVessStory::ForestOffset() const
-{
-    return Point("DawnArrival")->GetActorLocation()-Point("RotundeGatePivot")->GetActorLocation();
-}
 
 void AVessStory::Escape() { Advance(EVessStage::Outside); }
 
@@ -181,7 +184,7 @@ void AVessStory::Reveal(float Age)
     if (Free || Shown==static_cast<EVessStage>(255))
         for (auto Weak:Exterior)
             if (AActor* A=Weak.Get())
-                Visible(A,Free,A->ActorHasTag("DawnGround") || A->ActorHasTag("DawnArrival"));
+                Visible(A,Free,A->ActorHasTag("DawnGround"));
     for (TActorIterator<AActor> It(GetWorld());It;++It)
     {
         if (!It->ActorHasTag("WardHallCopy")) continue;
@@ -374,28 +377,7 @@ void AVessStory::Tick(float DeltaSeconds)
     if (Shown!=Phase) Reveal(Now()-Since);
     Listen();
     if (Phase<=EVessStage::Tremor) UpdateDoll(DeltaSeconds);
-    if (AtExit() && GetNetMode()!=NM_DedicatedServer)
-    {
-        if (auto* PC=GetWorld()->GetFirstPlayerController(); PC && PC->GetPawn())
-        {
-            const FVector Here=PC->GetPawn()->GetActorLocation();
-            const double Distance=FMath::Min(FVector::Dist(Here,Point("RotundeGatePivot")->GetActorLocation()),
-                FVector::Dist(Here,Point("DawnArrival")->GetActorLocation()));
-            const float Fog=1.f-FMath::SmoothStep(1100.f,2190.f,float(Distance));
-            if (FMath::Abs(Fog-LastMist)>.003f)
-            {
-                LastMist=Fog;
-                for (TActorIterator<AExponentialHeightFog> It(GetWorld());It;++It)
-                    if (auto* Mist=It->FindComponentByClass<UExponentialHeightFogComponent>())
-                    {
-                        Mist->SetFogDensity(FMath::Lerp(.052f,.71f,Fog));
-                        Mist->SetStartDistance(FMath::Lerp(450.f,1280.f,Fog));
-                        Mist->SetFogHeightFalloff(FMath::Lerp(.2f,.07f,Fog));
-                        Mist->SetFogInscatteringColor(FMath::Lerp(FLinearColor(.0025f,.004f,.008f),FLinearColor(.022f,.044f,.058f),Fog));
-                    }
-            }
-        }
-    }
+    if (Phase>=EVessStage::Fire && IgnitedAt>=0.) UpdateInferno();
     const double Age=Now()-Since;
     if (Phase==EVessStage::Tremor)
     {

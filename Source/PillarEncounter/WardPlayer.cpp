@@ -1,6 +1,8 @@
 #include "VessStory.h"
 #include "WardInteraction.h"
 #include "WardLift.h"
+#include "WardRadio.h"
+#include "Camera/CameraActor.h"
 #include "ClinicLoop.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -22,6 +24,8 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
 #include "Net/UnrealNetwork.h"
 
 AWardPlayer::AWardPlayer()
@@ -31,15 +35,19 @@ AWardPlayer::AWardPlayer()
     PrimaryActorTick.TickGroup=TG_PostUpdateWork;
     bReplicates = true;
     bOnlyRelevantToOwner = true;
+    Radio=CreateDefaultSubobject<UWardRadio>(TEXT("WardRadio"));
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 }
 
 void AWardPlayer::BeginPlay()
 {
     Super::BeginPlay();
-    InitBatteries();
     bExploreOnly=UGameplayStatics::GetCurrentLevelName(this,true)==UWardSubsystem::RotundeMap;
-    if (bExploreOnly && GetNetMode()!=NM_DedicatedServer)
+    if (HasAuthority() && bExploreOnly && GetNetMode()==NM_ListenServer)
+        if (auto* PC=Cast<APlayerController>(GetOwner()))
+            bMonitor=!PC->IsLocalController() && FCString::Atoi(GetWorld()->URL.GetOption(TEXT("WardCCTV="),TEXT("0")))==1;
+    if (!bMonitor) InitBatteries();
+    if (bExploreOnly && !bMonitor && GetNetMode()!=NM_DedicatedServer)
     {
         for (int32 Index=1; Index<=6; ++Index)
         {
@@ -52,6 +60,7 @@ void AWardPlayer::BeginPlay()
 
 void AWardPlayer::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if (Monitor.IsValid()) Monitor->Destroy();
     if (bLiftBlackout || LiftRevealStart>=0.) EndLiftBlackout();
     if (bEndLocked)
         if (auto* PC=Cast<APlayerController>(GetOwner()))
@@ -71,6 +80,7 @@ void AWardPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AWardPlayer, Locker);
+    DOREPLIFETIME_CONDITION(AWardPlayer,bMonitor,COND_InitialOnly);
 }
 
 AWardProp* AWardPlayer::Focus(APlayerController* PC) const
@@ -121,7 +131,7 @@ void AWardPlayer::ServerUse_Implementation(AWardProp* Target)
     APlayerController* PC = Cast<APlayerController>(GetOwner());
     APawn* Pawn = PC ? PC->GetPawn() : nullptr;
     const double Now = GetWorld()->GetTimeSeconds();
-    if (!Pawn || !IsValid(Target) || Now < NextUse) return;
+    if (bMonitor || !Pawn || !IsValid(Target) || Now < NextUse) return;
     if (Locker)
     {
         if (Target != Locker || !Locker->IsOccupiedBy(Pawn)) return;
@@ -190,6 +200,12 @@ void AWardPlayer::Tick(float DeltaSeconds)
         if (HasAuthority()) Destroy();
         return;
     }
+    if (bMonitor) Observe(PC);
+#if WITH_EDITOR
+    if (bExploreOnly && PC->IsLocalController() && FParse::Param(FCommandLine::Get(),TEXT("WardCoopTest")))
+        CheckCoop(PC);
+#endif
+    if (bMonitor) return;
     APawn* Pawn = PC->GetPawn();
     if (CurrentPawn.Get() != Pawn || CurrentPawn.IsStale())
     {
@@ -231,8 +247,25 @@ void AWardPlayer::Tick(float DeltaSeconds)
         if (NightGrade) NightGrade->bEnabled=false;
         return;
     }
+    // This level replaces BP_Flashlight with the finite hand-held torch.
+    // The old Blueprint still calls the removed actor on F and L.
+    if (bExploreOnly && !bTrackedPawn && Pawn->GetClass()->GetFName()=="BP_FlatCharacter_C")
+    {
+        if (auto* Input=Cast<UEnhancedInputComponent>(Pawn->InputComponent.Get()); Input && WardInput!=Input)
+        {
+            const auto& Events=Input->GetActionEventBindings();
+            for (int32 I=Events.Num()-1;I>=0;--I)
+            {
+                const auto* Action=Events[I]->GetAction();
+                if (Action && (Action->GetFName()=="IA_FlashlightToggle" || Action->GetFName()=="IA_FlashlightInteract"))
+                    Input->RemoveActionEventBinding(I);
+            }
+            WardInput=Input;
+        }
+    }
     if (ExitStarted>=0.)
     {
+        UpdateFootsteps(Pawn,DeltaSeconds);
         UpdateFinalView(PC,DeltaSeconds);
         return;
     }
@@ -336,6 +369,17 @@ void AWardPlayer::DrawHint(AHUD* HUD, UCanvas* Canvas)
 {
     if (!HUD || !GEngine || !GetOwner() || HUD->GetOwningPlayerController() != GetOwner()) return;
     if (ExitStarted>=0.) return;
+    if (bMonitor)
+    {
+        if (Canvas) MonitorHUD(HUD,Canvas->SizeX,Canvas->SizeY);
+        return;
+    }
+    if (!bTrackedPawn && Radio && Radio->HasPartner() && Canvas)
+    {
+        const TCHAR* Link=Radio->IsTransmitting()?TEXT("FUNK   SENDEN"):
+            Radio->IsPartnerSpeaking()?TEXT("FUNK   LEITSTELLE"):TEXT("FUNK   [V]");
+        HUD->DrawText(Link,FLinearColor(.57f,.86f,.77f),22,22,GEngine->GetMediumFont(),1.f);
+    }
     if (bLiftBlackout)
     {
         if (Canvas) HUD->DrawRect(FLinearColor::Black,0,0,Canvas->SizeX,Canvas->SizeY);
@@ -664,6 +708,7 @@ bool AWardPlayer::StoryInput(APlayerController* PC,FVector Origin,FVector AimDir
 
 void AWardPlayer::ServerStoryUse_Implementation(FVector Origin,FVector Direction,bool bOtherTarget)
 {
+    if (bMonitor) return;
     if (Locker || GetWorld()->GetTimeSeconds()<NextUse) return;
     if (AVessStory* Plot=AVessStory::Find(GetWorld()))
         if (Plot->TryAction(Cast<APlayerController>(GetOwner()),Origin,Direction,bOtherTarget,true))

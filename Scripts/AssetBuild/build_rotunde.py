@@ -19,7 +19,10 @@ root=Path(__file__).resolve().parents[2]
 data=json.loads((root/'SourceAssets'/'Rotunde'/'Layout.json').read_text(encoding='utf-8'))
 rows=data['actors']+data['upper']['actors']+data['basement']['actors']+data['city']['actors']
 only_final=u.SystemLibrary.parse_param(u.SystemLibrary.get_command_line(),'OnlyFinale')
-assert not only_final or assets.does_asset_exist(target)
+only_fire=u.SystemLibrary.parse_param(u.SystemLibrary.get_command_line(),'OnlyFire')
+only_cameras=u.SystemLibrary.parse_param(u.SystemLibrary.get_command_line(),'OnlyCameras')
+partial_tags=(['AfterVess'] if only_final else [])+(['WardInferno'] if only_fire else [])+(['WardMonitor'] if only_cameras else [])
+assert not partial_tags or assets.does_asset_exist(target)
 assert sum('RotundeGenerator' in a['tags'] for a in rows)==1
 assert [sum('RotundeCell' in a['tags'] for a in floor['actors'])
         for floor in (data,data['upper'],data['basement'])]==[25,3,0]
@@ -66,11 +69,11 @@ assert len(levels.get_levels(world))==1
 existing=es.get_all_level_actors()
 keep=('PlayerStart','NavMeshBoundsVolume','RecastNavMesh','VRSpectator_C','BP_Passthrough_C',
       'BP_Flashlight_C','InstancedFoliageActor')
-if only_final:
-    es.destroy_actors([a for a in existing if a.actor_has_tag('AfterVess')])
+if partial_tags:
+    es.destroy_actors([a for a in existing if any(a.actor_has_tag(tag) for tag in partial_tags)])
 else:
     es.destroy_actors([a for a in existing if a.get_class().get_name() not in keep or a.actor_has_tag('LiftCityNav')])
-for a in ([] if only_final else es.get_all_level_actors()):
+for a in ([] if partial_tags else es.get_all_level_actors()):
     kind=a.get_class().get_name()
     if kind=='PlayerStart':
         vr=str(a.get_editor_property('player_start_tag'))=='VR'
@@ -115,8 +118,12 @@ def place(row):
     if cls==u.StaticMeshActor:
         c=a.static_mesh_component
         c.set_static_mesh(mesh(name))
-        if any(tag in row['tags'] for tag in ('WardCrowd','LiftBand','LiftDoor','BatteryTorch','BatteryCamera','RagDoll','WardBarrier','BookFire')):
+        if any(tag in row['tags'] for tag in ('WardCrowd','LiftBand','LiftDoor','BatteryTorch','BatteryCamera','RagDoll','WardBarrier','BookFire','WardInferno')):
             c.set_mobility(u.ComponentMobility.MOVABLE)
+        if 'WardInferno' in row['tags']:
+            a.set_actor_hidden_in_game(True)
+            c.set_cast_shadow(False)
+            c.set_editor_property('affect_distance_field_lighting',False)
         # Overrides belong to the placed fixtures. The shared Kirkbride materials stay intact.
         for slot in range(c.get_num_materials()):
             old=c.get_material(slot)
@@ -167,12 +174,12 @@ assert sum('RotundeGateLeft' in row['tags'] for row in rows)==1
 assert sum('RotundeGateRight' in row['tags'] for row in rows)==1
 assert not any('WardLit' in row['tags'] for row in rows)
 for n,row in enumerate(rows):
-    if only_final and 'AfterVess' not in row['tags']:continue
+    if partial_tags and not any(tag in row['tags'] for tag in partial_tags):continue
     if n%250==0:u.log('Rotunde EG: placing '+str(n))
     place(row)
 
-for x,y,width,depth in [(3500,14700,247,2),(3500,36700,247,2),(3500,16100,247,2),
-                         (-6800,26400,2,204),(13800,26400,2,204)]:
+for x,y,width,depth in [] if partial_tags and not only_final else [(3500,14700,247,2),
+                                      (-6800,4400,2,204),(13800,4400,2,204)]:
     curtain=es.spawn_actor_from_class(u.StaticMeshActor,V(x,y,2240))
     curtain.set_actor_label('Nebelhorizont')
     curtain.set_folder_path('Rotunde EG/Geschichte/Vorplatz/Wald')
@@ -185,7 +192,7 @@ for x,y,width,depth in [(3500,14700,247,2),(3500,36700,247,2),(3500,16100,247,2)
     c.set_editor_property('affect_distance_field_lighting',False)
     curtain.set_actor_scale3d(V(width,depth,95.))
 
-if not only_final:
+if not partial_tags:
     # Placed settings actor so designers can tune encounter timing in Details.
     ghost_class=u.load_class(None,'/Script/PillarEncounter.AsylumGhost')
     assert ghost_class

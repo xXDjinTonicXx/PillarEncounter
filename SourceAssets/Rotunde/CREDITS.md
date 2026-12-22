@@ -33,4 +33,4 @@ Die Puppe, Blutschriften, das Gitter und die Landschaft sind eigene Modelle. [Vo
 
 Eigene Kompositionen mit Synthesizer und CC0-Instrumenten von Versilian Studios. [Kawai-Flügel](Musik/Piano/QUELLEN.md) · [Cello und Violine](Musik/Streicher/CREDITS.md) · [Stücke und Bearbeitung](../../Docs/Musik.md)
 
-Villa, Weg und Vegetation im [Vorplatz](Vorplatz.blend) sind eigene Modelle. Der Abspann verwendet die als Geometrie gesetzte Schrift Georgia aus Windows.
+[Waldweg und Vegetation](Waldweg.blend), die [Flammen](../../Scripts/AssetBuild/brand_flame.py) und die frühere [Villa](Vorplatz.blend) sind eigene Modelle. Der Waldweg schließt direkt ans Haupttor an. [CC0-Aufnahmen für den Klinikbrand](Brand/SOURCES.md) · [Dielen, Stoff und Atem der Geister](Spuk/SOURCES.md). Der Abspann verwendet die als Geometrie gesetzte Schrift Georgia aus Windows.

@@ -37,4 +37,8 @@ def story(data):
     for i,(dx,dy) in enumerate([(0,2),(-10,1),(8,-3),(-4,-7),(12,4)]):
         part('upper','Bannkreis','SM_Vess_Flamme','BookFire',6260+dx,-1225+dy,410,i*72,1-i*.085)
     part('upper','Bannkreis','@point','FireGlow',6260,-1225,493,power=32,radius=540,color=(1.,.26,.051))
+    from rotunde_brand import brand
+    brand(part)
+    from rotunde_cctv import cameras
+    cameras(part)
     courtyard(part)

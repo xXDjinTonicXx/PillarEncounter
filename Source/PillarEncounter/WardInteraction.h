@@ -7,6 +7,8 @@
 #include "WardInteraction.generated.h"
 
 class AHUD;
+class ACameraActor;
+class UWardRadio;
 class UBoxComponent;
 class UCameraComponent;
 class UCanvas;
@@ -117,6 +119,10 @@ public:
     UFUNCTION(Client,Reliable) void LiftBlackout();
     UFUNCTION(Client,Reliable) void LiftReturned();
     void FinishAtGate(FRotator Facing);
+    bool HasEscaped() const { return bExitSent; }
+    bool RetryEscape(FVector Book);
+    int32 EscapeSeconds=-1;
+    bool IsMonitoring() const { return bMonitor; }
     bool ShowingEndCard() const { return EndTitle!=nullptr; }
 #if WITH_EDITOR
     bool TestBatteries();
@@ -126,6 +132,28 @@ public:
     UFUNCTION(Client,Reliable) void StoryMessage(const FString& Heading,const FString& Text,float Seconds,bool bFade);
 
 private:
+    UPROPERTY(Replicated) bool bMonitor=false;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UWardRadio> Radio;
+    TWeakObjectPtr<ACameraActor> Monitor;
+    struct FStation
+    {
+        int32 Index=0;
+        FString Room;
+        FTransform Pose;
+    };
+    TArray<FStation> Stations;
+    int32 Feed=0;
+    double ChangedFeed=-1.;
+    void Observe(APlayerController* PC);
+    bool bExteriorFeed=false;
+    void SelectFeed(int32 Index);
+    void ShowEndTitle(APlayerController* PC);
+    void MonitorHUD(AHUD* HUD,float W,float H);
+#if WITH_EDITOR
+    void CheckCoop(APlayerController* PC);
+    int32 CheckedFeed=-1;
+    double CoopStarted=-1.;
+#endif
     UPROPERTY(ReplicatedUsing=OnRep_Locker) TObjectPtr<AWardProp> Locker;
     UFUNCTION() void OnRep_Locker();
     void DrawHint(AHUD* HUD, UCanvas* Canvas);
@@ -152,12 +180,14 @@ private:
     UPROPERTY() TObjectPtr<USpotLightComponent> SpillLight;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Torch;
     TWeakObjectPtr<AClinicLoop> Story;
+    TWeakObjectPtr<UInputComponent> WardInput;
     bool bExploreOnly = false;
     bool bLiftBlackout = false;
     bool bExitSent=false;
     double ExitStarted=-1.;
     FRotator ExitFacing;
-    double VillaSeenAt=-1.;
+    FVector ExitLocation;
+    double LookBackAt=-1.;
     bool bEndLookLocked=false;
     bool bEndLocked=false;
     UFUNCTION(Client,Reliable) void ClientFinishAtGate(FRotator Facing);

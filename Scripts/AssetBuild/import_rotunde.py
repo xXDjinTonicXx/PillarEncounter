@@ -59,6 +59,16 @@ if u.SystemLibrary.parse_param(command,'VessRefresh') or not assets.does_asset_e
     from vess_fire import fire
     fire()
 mats['Flammenlicht']=assets.load_asset(dest+'/M_Flammenlicht')
+if u.SystemLibrary.parse_param(command,'BrandRefresh') or any(
+        not assets.does_asset_exist(dest+'/'+item) for item in ('M_Klinikbrand','M_Brandrauch','M_Funken')):
+    from vess_fire import fire
+    fire(True)
+if not assets.does_asset_exist(dest+'/Audio/S_Alarmbrand') or u.SystemLibrary.parse_param(command,'BrandRefresh'):
+    from import_asylum import ingest
+    crackle=ingest(project/'SourceAssets'/'Rotunde'/'Brand'/'S_Alarmbrand.wav',dest+'/Audio')
+    assert isinstance(crackle,u.SoundWave)
+    crackle.set_editor_property('looping',True)
+    assert assets.save_loaded_asset(crackle,False)
 
 for key,gain in [('Stadtglas',1.8),('Stadtlicht',6.),('Stadtblau',1.1),('LiftBlack',0.),('Glut',.55),('Morgen',.044),('Fensterschein',.066),('Abspann',.31),('Pfuetze',.011)]:
     mats[key]=luminous(key,gain)
@@ -70,6 +80,8 @@ for file in sorted((project/'SourceAssets'/'Rotunde').glob('SM_*.fbx')):
     if not rebuild and u.SystemLibrary.parse_param(command,'MissingOnly') and assets.does_asset_exist(dest+'/'+file.stem):
         continue
     use=mats.copy()
+    if file.stem.startswith('SM_Brand_'):
+        use['Flammenlicht']=assets.load_asset(dest+'/M_Klinikbrand')
     if file.stem in ('SM_WC','SM_Badewanne','SM_Waschbecken','SM_Dusche','SM_Wannenarmatur'):
         use['Plaster']=mats['Enamel']
     if file.stem in ('SM_Duschvorhang','SM_Handtuchhalter','SM_Sofa'):

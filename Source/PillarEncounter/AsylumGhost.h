@@ -62,6 +62,7 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UAudioComponent> Whisper;
+    UPROPERTY(Transient) TArray<TObjectPtr<class USoundWave>> ApproachSounds;
 
     UPROPERTY(ReplicatedUsing=UpdateAppearance)
     uint8 GhostType = 0;
@@ -110,6 +111,9 @@ private:
     bool bRotunde=false;
     bool bPreview=false;
     bool bAutoSpawn=false;
+    bool bPendingPose=false;
+    TWeakObjectPtr<APawn> StagedTarget;
+    TOptional<FVector> StagedTurn;
     double NextAppearance=0.;
     double Retreat=0.;
     double LastSeenAt=0.;

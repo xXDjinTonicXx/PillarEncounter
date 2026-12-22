@@ -17,7 +17,11 @@ def import_vess_audio():
     steps=u.SystemLibrary.parse_param(u.SystemLibrary.get_command_line(),'StepsOnly')
     work=[] if steps else [('S_Quake',2.4),('S_Burn',4)]
     work+=[(f'S_Step{i:02d}',.28) for i in range(1,7)]
+    if u.SystemLibrary.parse_param(u.SystemLibrary.get_command_line(),'GhostOnly'):work=[]
+    if not steps:
+        work+=[('S_Naehe01',5.4),('S_Naehe02',5.8)]
     for name,seconds in work:
+        if name.startswith('S_Naehe'):source=project/'SourceAssets'/'Rotunde'/'Spuk'
         if name.startswith('S_Step'):
             source=project/'SourceAssets'/'Rotunde'/'Schritte'
         path=source/(name+'.wav')

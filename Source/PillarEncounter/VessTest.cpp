@@ -83,7 +83,7 @@ void RunVessTest(UWorld& World)
         if (R->Step==1 && FParse::Param(FCommandLine::Get(),TEXT("GatePreview")))
         {
             Plot->PreviewFinale();
-            R->Step=79;
+            R->Step=76;
         }
         switch (R->Step++)
         {
@@ -246,31 +246,55 @@ void RunVessTest(UWorld& World)
         case 68:Stand({6260,-1077,510},{6260,-1225,416});break;
         case 69:Shot(TEXT("Ritual"));Check(Press(),TEXT("ignite book"));break;
         case 73:Shot(TEXT("Buchbrand"));break;
+        case 75:Stand({5720,-1170,510},{6390,-1185,555});break;
+        case 76:
+            if (!FParse::Param(FCommandLine::Get(),TEXT("GatePreview"))) Shot(TEXT("BrennendesBuero"));
+            break;
         case 79:
             Check(Plot->Stage()==EVessStage::Released,TEXT("binding destroyed"));
-            Stand({3484,4210,110},{3484,5500,301});break;
-        case 80:Player->ServerUse(Player->Focus(PC));break;
-        case 84:Shot(TEXT("AusgangFrei"));Walk(FVector::RightVector);break;
+            Check(Player->EscapeSeconds>0 && Player->EscapeSeconds<=55,TEXT("escape timer active"));
+            Stand({3500,4120,110},{3500,3000,245});
+            Plot->ExpireForTest();
+            break;
+        case 80:
+            Check(FVector::Dist2D(Hero->GetActorLocation(),FVector(6260,-1077,0))<435. && Player->EscapeSeconds>50 &&
+                Plot->Stage()==EVessStage::Released,TEXT("missed exit returns to book with the story intact"));
+            break;
+        case 84:Stand({5720,-1170,510},{6390,-1185,555});break;
+        case 86:Shot(TEXT("FeuerArchiv"));break;
+        case 87:Stand({3500,4120,110},{3500,3000,245});break;
+        case 89:
+        {
+            int32 Lit=0;
+            for (TActorIterator<AActor> It(&World);It;++It)
+                if (It->ActorHasTag("WardInferno") && !It->IsHidden() && !It->GetActorEnableCollision()) ++Lit;
+            Check(Lit>=25,FString::Printf(TEXT("non-blocking fire spreads, %d burning"),Lit));
+            Shot(TEXT("Klinikbrand"));break;
+        }
         case 90:
-            World.GetTimerManager().ClearTimer(R->Walk);
-            Check(Plot->Stage()==EVessStage::Outside && Hero->GetActorLocation().Y>26640,TEXT("exit outdoors without loop"));
+            Stand({3484,4210,110},{3484,5500,301});break;
+        case 91:Player->ServerUse(Player->Focus(PC));break;
+        case 95:Shot(TEXT("AusgangFrei"));Walk(FVector::RightVector);break;
+        case 101:
+            Check(Plot->Stage()==EVessStage::Outside && Hero->GetActorLocation().Y>4600 && Hero->GetActorLocation().Y<6100,TEXT("walk straight outside the same gate"));
             PC->SetControlRotation(FRotator(2,90,0));break;
-        case 92:
+        case 103:
+            World.GetTimerManager().ClearTimer(R->Walk);
             Check(FMath::Abs(Hero->GetActorLocation().Z-100.)<30. && !Hero->GetCharacterMovement()->IsFalling(),
                 TEXT("solid outside path ")+Hero->GetActorLocation().ToString());
             Check(!PC->IsLookInputIgnored() && PC->GetControlRotation().Vector().Y>.92,
                 TEXT("forest ahead, look input remains active"));
             Shot(TEXT("Waldweg"));break;
-        case 95:
+        case 106:
             Check(!Player->ShowingEndCard(),TEXT("no early title before turn"));
-            PC->SetControlRotation(FRotator(2,-90,0));break;
-        case 97:
+            PC->SetControlRotation(FRotator(11,-90,0));break;
+        case 108:
             Check(PC->GetControlRotation().Vector().Y<-.92,TEXT("look back at the house"));
             Shot(TEXT("HausRueckblick"));break;
-        case 104:
+        case 115:
             Check(Player->ShowingEndCard() && PC->IsMoveInputIgnored(),TEXT("THE END visible and movement stopped"));
             Shot(TEXT("TheEnd"));break;
-        case 106:
+        case 117:
             if (!FParse::Param(FCommandLine::Get(),TEXT("GatePreview")))
                 for (const TCHAR* Cue : {TEXT("Jagd"),TEXT("Lotte"),TEXT("Nachtwache"),
                         TEXT("Brief"),TEXT("Fahrt"),TEXT("Vess")})
@@ -309,6 +333,15 @@ void RunWardHuntTest(UWorld& World)
                 if (!Run->Seen)
                 {
                     Run->Seen=true; Run->Distance=D;
+                    const FVector Eye=Player->GetPawnViewLocation();
+                    const FVector Body=It->GetActorLocation()+FVector(0,0,124);
+                    const bool Rear=PC->GetControlRotation().Vector().Dot((Body-Eye).GetSafeNormal2D())<-.5;
+                    if (!Rear && !World.LineTraceTestByChannel(Eye,Body,ECC_Visibility,FCollisionQueryParams(NAME_None,true,Player)))
+                    {
+                        UE_LOG(LogTemp,Error,TEXT("WardHunt FAIL visible materialisation"));
+                        FPlatformMisc::RequestExit(false);
+                        return;
+                    }
                     UE_LOG(LogTemp,Display,TEXT("WardHunt spawned %.0f cm"),D);
                 }
                 PC->SetControlRotation((It->GetActorLocation()+FVector(0,0,124)-Player->GetPawnViewLocation()).Rotation());
